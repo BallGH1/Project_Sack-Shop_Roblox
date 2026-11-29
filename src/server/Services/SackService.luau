@@ -26,7 +26,9 @@ local FactoryBuilder = require(script.Parent.Parent.Modules.FactoryBuilder)
 local Notify = require(script.Parent.Parent.Modules.Notify)
 
 local CONFIG = GameConfig.Sacks
-local SACK_SIZE = Vector3.new(2.6, 3.2, 2.2)
+local USE_BALE = (CONFIG.BaleMeshId or 0) > 0
+-- ขนาด hitbox ของกระสอบ (ต้องตรงกับ FactoryBuilder ที่คำนวณความสูงจุดวาง)
+local SACK_SIZE = if USE_BALE then CONFIG.BaleSize else Vector3.new(2.6, 3.2, 2.2)
 -- ตำแหน่งวางกระสอบในกรอบเทปเหลือง (เทียบกับจุดกลางโซน)
 local PLACE_OFFSETS = {
 	Vector3.new(-2, 0, -2),
@@ -171,7 +173,43 @@ local function createSack(typeId: string, id: string?): Sack?
 	body.BottomSurface = Enum.SurfaceType.Smooth
 	body.Parent = model
 
-	-- ปากกระสอบที่มัดไว้
+	if USE_BALE then
+		-- ก้อนเสื้ออัดแน่น + สายรัด (mesh เดียวกันทุกชนิด ต่างกันที่ texture)
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.FileMesh
+		mesh.MeshId = "rbxassetid://" .. CONFIG.BaleMeshId
+		if (sackType.TextureId or 0) > 0 then
+			mesh.TextureId = "rbxassetid://" .. sackType.TextureId
+		end
+		mesh.Parent = body
+
+		-- ฟิล์มพลาสติกใสห่อทับ: mesh เดิมขยายนิดนึง โปร่งใส + สะท้อนแสงมันวาว
+		local film = Instance.new("Part")
+		film.Name = "Film"
+		film.Size = SACK_SIZE * 1.03
+		film.Color = Color3.fromRGB(235, 242, 248)
+		film.Material = Enum.Material.SmoothPlastic
+		film.Transparency = 0.82
+		film.Reflectance = 0.25
+		film.CastShadow = false
+		film.Anchored = true
+		film.CanCollide = false
+		film.CanQuery = false
+		film.CanTouch = false
+		film.CFrame = body.CFrame
+		film.Parent = model
+		local filmMesh = Instance.new("SpecialMesh")
+		filmMesh.MeshType = Enum.MeshType.FileMesh
+		filmMesh.MeshId = mesh.MeshId
+		filmMesh.Scale = Vector3.one * 1.025
+		filmMesh.Parent = film
+		local filmWeld = Instance.new("WeldConstraint")
+		filmWeld.Part0 = body
+		filmWeld.Part1 = film
+		filmWeld.Parent = body
+	end
+
+	-- ปากกระสอบที่มัดไว้ (เฉพาะแบบกล่องเดิม)
 	local neck = Instance.new("Part")
 	neck.Name = "Neck"
 	neck.Size = Vector3.new(1, 0.7, 1)
@@ -185,6 +223,9 @@ local function createSack(typeId: string, id: string?): Sack?
 	neckWeld.Part0 = body
 	neckWeld.Part1 = neck
 	neckWeld.Parent = body
+	if USE_BALE then
+		neck:Destroy()
+	end
 
 	-- ป้ายชื่อ + ราคาลอยเหนือกระสอบ
 	local billboard = Instance.new("BillboardGui")
@@ -376,7 +417,7 @@ local function positionInZone(sack: Sack, zone: BasePart, placeIndex: number)
 	local offset = PLACE_OFFSETS[placeIndex]
 	-- ก้นกระสอบวางบนพื้น (ขอบล่างของโซน)
 	local y = -zone.Size.Y / 2 + SACK_SIZE.Y / 2
-	sack.Model:PivotTo(zone.CFrame * CFrame.new(offset.X, y, offset.Z) * CFrame.Angles(0, rng:NextNumber(-0.4, 0.4), 0))
+	sack.Model:PivotTo(zone.CFrame * CFrame.new(offset.X, y, offset.Z) * CFrame.Angles(0, rng:NextNumber(-0.25, 0.25), 0))
 end
 
 local function freePlaceIndex(player: Player): number?
@@ -638,11 +679,20 @@ end
 ---------------------------------------------------------------------
 
 function SackService:Init()
+	-- เผื่อ copy โฟลเดอร์นี้มาจากตอนกด Play → ทิ้งของเก่า ระบบสร้างใหม่เอง
+	local stale = workspace:FindFirstChild("Sacks")
+	if stale then
+		stale:Destroy()
+	end
 	sacksFolder = Instance.new("Folder")
 	sacksFolder.Name = "Sacks"
 	sacksFolder.Parent = workspace
 
-	local factory = workspace:FindFirstChild("Factory") or FactoryBuilder.Build(CONFIG.SlotCount)
+	local factory = workspace:FindFirstChild("Factory", true)
+	if not factory then
+		assert(not GameConfig.World.UseStudioMap, "[SackService] UseStudioMap = true แต่ไม่พบ Model ชื่อ Factory ใน Workspace")
+		factory = FactoryBuilder.Build(CONFIG.SlotCount)
+	end
 	local slotsFolder = factory:FindFirstChild("SackSlots")
 	assert(slotsFolder, "[SackService] Workspace.Factory ต้องมีโฟลเดอร์ SackSlots")
 

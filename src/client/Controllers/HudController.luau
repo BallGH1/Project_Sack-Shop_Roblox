@@ -1,17 +1,22 @@
--- HudController: แถบด้านซ้ายจอ = ป้ายเงิน + ปุ่มเมนู (คลังเสื้อ / ตกแต่ง / อัตราสุ่ม)
+-- HudController: แถบด้านซ้ายจอ = ป้ายเงิน + ปุ่มกระเบื้อง (คลังเสื้อ / ตกแต่ง / อัลบั้ม / อัตราสุ่ม)
 -- controller อื่นเพิ่มปุ่มผ่าน HudController:AddButton(...) ตอน Start (HudController ต้องโหลดก่อน)
 
 local Players = game:GetService("Players")
 local TweenService = game:GetService("TweenService")
 local UserInputService = game:GetService("UserInputService")
 
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
+
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
+local UIIcons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("UIIcons"))
 
 local HudController = {}
 
 local player = Players.LocalPlayer
 local gui: ScreenGui
 local column: Frame
+local grid: Frame
+local TILE_SIZE = 92
 local moneyLabel: TextLabel
 local displayedMoney = 0
 local hotkeys: { [Enum.KeyCode]: () -> () } = {}
@@ -71,7 +76,7 @@ local function createMoneyPill()
 	local pill = Instance.new("Frame")
 	pill.Name = "Money"
 	pill.LayoutOrder = 0
-	pill.Size = UDim2.fromOffset(180, 46)
+	pill.Size = UDim2.fromOffset(TILE_SIZE * 2 + 10, 46)
 	pill.BackgroundColor3 = Theme.Colors.Panel
 	pill.Parent = column
 	Theme.Corner(pill, 23)
@@ -116,52 +121,68 @@ end
 -- ปุ่มเมนู
 ---------------------------------------------------------------------
 
--- เพิ่มปุ่มด้านซ้าย คืนปุ่มกับฟังก์ชันตั้งสถานะ "กำลังเปิดอยู่"
-function HudController:AddButton(order: number, icon: string, text: string, hotkey: Enum.KeyCode?, callback: () -> ()): (TextButton, (boolean) -> ())
-	local button = Theme.Button(column, "", "secondary", UDim2.fromOffset(180, 52))
-	button.Name = text
-	button.LayoutOrder = order
-
-	Theme.Text(button, {
-		Size = UDim2.fromOffset(40, 52),
-		Position = UDim2.fromOffset(8, 0),
-		Text = icon,
-		TextSize = 26,
-		TextXAlignment = Enum.TextXAlignment.Center,
+-- เพิ่มปุ่มกระเบื้องด้านซ้าย (รูปด้านบน + ชื่อด้านล่าง) คืนปุ่มกับฟังก์ชันตั้งสถานะ "กำลังเปิดอยู่"
+--   iconKey = คีย์ใน Config/UIIcons, color = สีกระเบื้อง
+function HudController:AddButton(order: number, iconKey: string, text: string, hotkey: Enum.KeyCode?, color: Color3, callback: () -> ()): (TextButton, (boolean) -> ())
+	local tile = Instance.new("TextButton")
+	tile.Name = text
+	tile.LayoutOrder = order
+	tile.AutoButtonColor = false
+	tile.Text = ""
+	tile.Size = UDim2.fromOffset(TILE_SIZE, TILE_SIZE + 6)
+	tile.BackgroundColor3 = color
+	tile.Parent = grid
+	Theme.Corner(tile, 18)
+	local stroke = Theme.Stroke(tile, Color3.fromRGB(42, 29, 20), 3)
+	-- เงาด้านล่างให้ดูนูน (gradient ไม่กระทบรูป/ตัวหนังสือที่เป็นลูก)
+	local shade = Instance.new("UIGradient")
+	shade.Rotation = 90
+	shade.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(0.8, Color3.fromRGB(235, 235, 235)),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 150, 150)),
 	})
-	Theme.Text(button, {
-		Size = UDim2.new(1, -60, 1, 0),
-		Position = UDim2.fromOffset(52, 0),
+	shade.Parent = tile
+	Theme.AttachHover(tile)
+
+	Theme.Icon(tile, UIIcons[iconKey] or { Id = 0, Emoji = "?" }, UDim2.fromOffset(62, 62), UDim2.new(0.5, -31, 0, 6))
+	Theme.Text(tile, {
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -6),
+		Size = UDim2.new(1, -6, 0, 22),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		Font = Theme.Fonts.Title,
+		TextSize = 16,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeColor3 = Color3.fromRGB(42, 29, 20),
+		TextStrokeTransparency = 0.1,
 		Text = text,
-		TextSize = 18,
 	})
 	if hotkey then
-		local key = Theme.Text(button, {
-			AnchorPoint = Vector2.new(1, 0.5),
-			Size = UDim2.fromOffset(22, 22),
-			Position = UDim2.new(1, -8, 0.5, 0),
-			BackgroundTransparency = 0.3,
-			BackgroundColor3 = Theme.Colors.Backdrop,
-			TextColor3 = Theme.Colors.Muted,
-			TextSize = 12,
-			Text = hotkey.Name,
+		local badge = Theme.Text(tile, {
+			AnchorPoint = Vector2.new(0.5, 0.5),
+			Position = UDim2.new(1, -4, 0, 4),
+			Size = UDim2.fromOffset(26, 26),
+			BackgroundTransparency = 0,
+			BackgroundColor3 = Color3.new(1, 1, 1),
 			TextXAlignment = Enum.TextXAlignment.Center,
+			Font = Theme.Fonts.Title,
+			TextSize = 14,
+			TextColor3 = color,
+			Text = hotkey.Name,
 		})
-		Theme.Corner(key, 5)
+		Theme.Corner(badge, 13)
+		Theme.Stroke(badge, Color3.fromRGB(42, 29, 20), 2)
 		hotkeys[hotkey] = callback
 	end
 
-	button.Activated:Connect(callback)
+	tile.Activated:Connect(callback)
 
 	local function setActive(active: boolean)
-		Theme.SetButtonVariant(button, if active then "primary" else "secondary")
-		for _, child in button:GetChildren() do
-			if child:IsA("TextLabel") and child.Text ~= icon and child.BackgroundTransparency == 1 then
-				child.TextColor3 = if active then Color3.fromRGB(46, 28, 8) else Theme.Colors.Text
-			end
-		end
+		stroke.Color = if active then Color3.new(1, 1, 1) else Color3.fromRGB(42, 29, 20)
+		stroke.Thickness = if active then 4 else 3
 	end
-	return button, setActive
+	return tile, setActive
 end
 
 ---------------------------------------------------------------------
@@ -179,16 +200,31 @@ function HudController:Start()
 	column.Name = "LeftColumn"
 	column.AnchorPoint = Vector2.new(0, 0.5)
 	column.Position = UDim2.new(0, 14, 0.5, 0)
-	column.Size = UDim2.fromOffset(180, 300)
+	column.Size = UDim2.fromOffset(TILE_SIZE * 2 + 10, 300)
 	column.AutomaticSize = Enum.AutomaticSize.Y
 	column.BackgroundTransparency = 1
 	column.Parent = gui
+	Theme.AutoScale(column) -- จอเล็กแล้วย่อปุ่มด้านซ้ายลง
 	local list = Instance.new("UIListLayout")
 	list.Padding = UDim.new(0, 10)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = column
 
 	createMoneyPill()
+
+	-- กระเบื้องปุ่ม 2 คอลัมน์ใต้ป้ายเงิน
+	grid = Instance.new("Frame")
+	grid.Name = "Tiles"
+	grid.LayoutOrder = 1
+	grid.Size = UDim2.fromOffset(TILE_SIZE * 2 + 10, 0)
+	grid.AutomaticSize = Enum.AutomaticSize.Y
+	grid.BackgroundTransparency = 1
+	grid.Parent = column
+	local tileLayout = Instance.new("UIGridLayout")
+	tileLayout.CellSize = UDim2.fromOffset(TILE_SIZE, TILE_SIZE + 6)
+	tileLayout.CellPadding = UDim2.fromOffset(10, 10)
+	tileLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	tileLayout.Parent = grid
 
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if gameProcessed then

@@ -10,8 +10,8 @@ local Ground = require(script.Parent.Parent.Modules.Ground)
 local WorldService = {}
 
 function WorldService:Init()
-	if workspace:FindFirstChild("City") then
-		return -- มีเมืองที่ทำไว้เองใน Studio แล้ว
+	if GameConfig.World.UseStudioMap or workspace:FindFirstChild("City", true) then
+		return -- ใช้เมืองที่ทำไว้เองใน Studio
 	end
 
 	-- วัดความสูงพื้นจริง โดยไม่นับร้าน/โรงงานที่สร้างไปแล้ว

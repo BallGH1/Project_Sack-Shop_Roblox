@@ -9,6 +9,7 @@
 --                ไฟล์ลายอยู่ที่ art/shirts/png/<Id>.png อัปโหลดผ่าน Asset Manager แล้วเอาเลข id มาใส่
 
 local Rarities = require(script.Parent.Rarities)
+local GarmentShapes = require(script.Parent.GarmentShapes)
 
 export type ShirtTemplate = {
 	Id: string,
@@ -19,37 +20,41 @@ export type ShirtTemplate = {
 	ShirtAssetId: number,
 	GraphicId: number,
 	ShirtImageId: number,
+	Shape: string,
+	TextureId: number,
 }
 
 local List: { ShirtTemplate } = {
 	-- Common
-	{ Id = "plain_white", DisplayName = "Plain White Tee", Rarity = "Common", Category = "Basic", Weight = 3, ShirtAssetId = 0, GraphicId = 79890285812729, ShirtImageId = 135415605786517 },
-	{ Id = "plain_black", DisplayName = "Plain Black Tee", Rarity = "Common", Category = "Basic", Weight = 3, ShirtAssetId = 0, GraphicId = 79890285812729, ShirtImageId = 116967427366995 },
-	{ Id = "striped_polo", DisplayName = "Striped Polo", Rarity = "Common", Category = "Basic", Weight = 2, ShirtAssetId = 0, GraphicId = 79890285812729, ShirtImageId = 136163816949915 },
-	{ Id = "souvenir_tee", DisplayName = "Sack City Souvenir Tee", Rarity = "Common", Category = "Travel", Weight = 2, ShirtAssetId = 0, GraphicId = 79890285812729, ShirtImageId = 117339156855811 },
+	{ Id = "plain_white", DisplayName = "Plain White Tee", Rarity = "Common", Category = "Basic", Weight = 3, ShirtAssetId = 0, GraphicId = 79890285812729, ShirtImageId = 135415605786517, Shape = "Tee", TextureId = 117202123787286 },
+	{ Id = "plain_black", DisplayName = "Plain Black Tee", Rarity = "Common", Category = "Basic", Weight = 3, ShirtAssetId = 0, GraphicId = 79890285812729, ShirtImageId = 116967427366995, Shape = "Tee", TextureId = 106222622934592 },
+	{ Id = "striped_polo", DisplayName = "Striped Polo", Rarity = "Common", Category = "Basic", Weight = 2, ShirtAssetId = 0, GraphicId = 79890285812729, ShirtImageId = 136163816949915, Shape = "Tee", TextureId = 94089738883929 },
+	{ Id = "souvenir_tee", DisplayName = "Sack City Souvenir Tee", Rarity = "Common", Category = "Travel", Weight = 2, ShirtAssetId = 0, GraphicId = 79890285812729, ShirtImageId = 117339156855811, Shape = "Tee", TextureId = 79438346534192 },
 
 	-- Uncommon
-	{ Id = "faded_band", DisplayName = "Rusty Sacks Band Tee", Rarity = "Uncommon", Category = "Band", Weight = 2, ShirtAssetId = 0, GraphicId = 132207732660269, ShirtImageId = 105706604368949 },
-	{ Id = "college_hoodie", DisplayName = "College Hoodie", Rarity = "Uncommon", Category = "College", Weight = 2, ShirtAssetId = 0, GraphicId = 132207732660269, ShirtImageId = 123038932006972 },
-	{ Id = "retro_jersey", DisplayName = "Thrift City Rollers Jersey", Rarity = "Uncommon", Category = "Sport", Weight = 1, ShirtAssetId = 0, GraphicId = 74240904014529, ShirtImageId = 127467107228451 },
+	{ Id = "faded_band", DisplayName = "Rusty Sacks Band Tee", Rarity = "Uncommon", Category = "Band", Weight = 2, ShirtAssetId = 0, GraphicId = 132207732660269, ShirtImageId = 105706604368949, Shape = "Tee", TextureId = 121218979771216 },
+	{ Id = "college_hoodie", DisplayName = "College Hoodie", Rarity = "Uncommon", Category = "College", Weight = 2, ShirtAssetId = 0, GraphicId = 132207732660269, ShirtImageId = 123038932006972, Shape = "Hoodie", TextureId = 127277955275139 },
+	{ Id = "cable_knit", DisplayName = "Cable Knit Sweater", Rarity = "Uncommon", Category = "Knit", Weight = 1, ShirtAssetId = 0, GraphicId = 0, ShirtImageId = 0, Shape = "LongSleeve", TextureId = 126484800051984 },
+	{ Id = "retro_jersey", DisplayName = "Thrift City Rollers Jersey", Rarity = "Uncommon", Category = "Sport", Weight = 1, ShirtAssetId = 0, GraphicId = 74240904014529, ShirtImageId = 127467107228451, Shape = "Tee", TextureId = 132707760537557 },
 
 	-- Rare
-	{ Id = "vintage_band_a", DisplayName = "Boneyard Skull Tee", Rarity = "Rare", Category = "Band", Weight = 2, ShirtAssetId = 0, GraphicId = 124466118480845, ShirtImageId = 91179578013487 },
-	{ Id = "racing_jacket_90s", DisplayName = "Sack Racing Team '96", Rarity = "Rare", Category = "Sport", Weight = 1, ShirtAssetId = 0, GraphicId = 129251391160490, ShirtImageId = 120105981665252 },
-	{ Id = "single_stitch", DisplayName = "Single-Stitch Tee", Rarity = "Rare", Category = "Basic", Weight = 2, ShirtAssetId = 0, GraphicId = 124466118480845, ShirtImageId = 112734042428301 },
+	{ Id = "vintage_band_a", DisplayName = "Boneyard Skull Tee", Rarity = "Rare", Category = "Band", Weight = 2, ShirtAssetId = 0, GraphicId = 124466118480845, ShirtImageId = 91179578013487, Shape = "Tee", TextureId = 82963007677492 },
+	{ Id = "racing_jacket_90s", DisplayName = "Sack Racing Team '96", Rarity = "Rare", Category = "Sport", Weight = 1, ShirtAssetId = 0, GraphicId = 129251391160490, ShirtImageId = 120105981665252, Shape = "Jacket", TextureId = 85687586368829 },
+	{ Id = "nordic_sweater", DisplayName = "Nordic Wool Sweater", Rarity = "Rare", Category = "Knit", Weight = 1, ShirtAssetId = 0, GraphicId = 0, ShirtImageId = 0, Shape = "LongSleeve", TextureId = 108604473179796 },
+	{ Id = "single_stitch", DisplayName = "Single-Stitch Tee", Rarity = "Rare", Category = "Basic", Weight = 2, ShirtAssetId = 0, GraphicId = 124466118480845, ShirtImageId = 112734042428301, Shape = "Tee", TextureId = 75601983181600 },
 
 	-- Epic
-	{ Id = "tour_tee_1985", DisplayName = "Neon Wolves Tour 1985", Rarity = "Epic", Category = "Band", Weight = 2, ShirtAssetId = 0, GraphicId = 133238254970009, ShirtImageId = 100155899277859 },
-	{ Id = "varsity_jacket", DisplayName = "Varsity Jacket", Rarity = "Epic", Category = "College", Weight = 1, ShirtAssetId = 0, GraphicId = 133238254970009, ShirtImageId = 94018314429521 },
-	{ Id = "anime_promo", DisplayName = "Starblade Promo Tee", Rarity = "Epic", Category = "Cartoon", Weight = 1, ShirtAssetId = 0, GraphicId = 111560115152042, ShirtImageId = 125493945508202 },
+	{ Id = "tour_tee_1985", DisplayName = "Neon Wolves Tour 1985", Rarity = "Epic", Category = "Band", Weight = 2, ShirtAssetId = 0, GraphicId = 133238254970009, ShirtImageId = 100155899277859, Shape = "Tee", TextureId = 71179933296373 },
+	{ Id = "varsity_jacket", DisplayName = "Varsity Jacket", Rarity = "Epic", Category = "College", Weight = 1, ShirtAssetId = 0, GraphicId = 133238254970009, ShirtImageId = 94018314429521, Shape = "VarsityJacket", TextureId = 129900641445805 },
+	{ Id = "anime_promo", DisplayName = "Starblade Promo Tee", Rarity = "Epic", Category = "Cartoon", Weight = 1, ShirtAssetId = 0, GraphicId = 111560115152042, ShirtImageId = 125493945508202, Shape = "Tee", TextureId = 101616195773316 },
 
 	-- Legendary
-	{ Id = "bootleg_rap", DisplayName = "Big Sack Bootleg Tee", Rarity = "Legendary", Category = "Band", Weight = 1, ShirtAssetId = 0, GraphicId = 118882815446788, ShirtImageId = 132102053475026 },
-	{ Id = "rock_legend_tour", DisplayName = "Angel of Rust Farewell Tee", Rarity = "Legendary", Category = "Band", Weight = 1, ShirtAssetId = 0, GraphicId = 117068605682428, ShirtImageId = 126234433759101 },
+	{ Id = "bootleg_rap", DisplayName = "Big Sack Bootleg Tee", Rarity = "Legendary", Category = "Band", Weight = 1, ShirtAssetId = 0, GraphicId = 118882815446788, ShirtImageId = 132102053475026, Shape = "Tee", TextureId = 137642954430397 },
+	{ Id = "rock_legend_tour", DisplayName = "Angel of Rust Farewell Tee", Rarity = "Legendary", Category = "Band", Weight = 1, ShirtAssetId = 0, GraphicId = 117068605682428, ShirtImageId = 126234433759101, Shape = "Tee", TextureId = 75013116086836 },
 
 	-- Mythic
-	{ Id = "prototype_sample", DisplayName = "Prototype Sample Tee", Rarity = "Mythic", Category = "Grail", Weight = 1, ShirtAssetId = 0, GraphicId = 75039109254517, ShirtImageId = 130209766881244 },
-	{ Id = "first_print_band", DisplayName = "Thunder Tongue First Press", Rarity = "Mythic", Category = "Grail", Weight = 1, ShirtAssetId = 0, GraphicId = 75039109254517, ShirtImageId = 89096333609345 },
+	{ Id = "prototype_sample", DisplayName = "Prototype Sample Tee", Rarity = "Mythic", Category = "Grail", Weight = 1, ShirtAssetId = 0, GraphicId = 75039109254517, ShirtImageId = 130209766881244, Shape = "LongSleeve", TextureId = 100785257892666 },
+	{ Id = "first_print_band", DisplayName = "Thunder Tongue First Press", Rarity = "Mythic", Category = "Grail", Weight = 1, ShirtAssetId = 0, GraphicId = 75039109254517, ShirtImageId = 89096333609345, Shape = "Tee", TextureId = 95822074475470 },
 }
 
 local ById: { [string]: ShirtTemplate } = {}
@@ -63,6 +68,7 @@ for _, template in List do
 	assert(ById[template.Id] == nil, "ShirtTemplates: duplicate Id " .. template.Id)
 	assert(Rarities.ByName[template.Rarity], "ShirtTemplates: unknown rarity on " .. template.Id)
 	assert(template.Weight > 0, "ShirtTemplates: Weight must be > 0 on " .. template.Id)
+	assert(GarmentShapes[template.Shape], "ShirtTemplates: unknown Shape on " .. template.Id)
 	ById[template.Id] = template
 	table.insert(ByRarity[template.Rarity], template)
 end

@@ -12,7 +12,9 @@ local Ground = require(script.Parent.Ground)
 
 local FactoryBuilder = {}
 
-local SACK_HEIGHT = 3.2 -- ต้องตรงกับ SACK_SIZE ใน SackService
+local SackConfig = require(game:GetService("ReplicatedStorage").Shared.Config.GameConfig).Sacks
+-- ต้องตรงกับ SACK_SIZE ใน SackService
+local SACK_HEIGHT = if (SackConfig.BaleMeshId or 0) > 0 then SackConfig.BaleSize.Y else 3.2
 
 local function material(name: string): Enum.Material
 	local ok, result = pcall(function()

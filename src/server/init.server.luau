@@ -15,6 +15,8 @@ local LOAD_ORDER = {
 	"SackOpenService",
 	"ShopService",
 	"DecorService", -- ต้องอยู่หลัง ShopService (วางของตกแต่ง แล้วให้ ShopService วาดเสื้อ)
+	"WashService", -- เครื่องซักผ้า (ของตกแต่ง + ร้านซักผ้าในเมือง)
+	"SewService", -- ร้านเย็บผ้า: ซ่อมรอยขาด/ผ้ายืดด้วยมินิเกม
 	"NPCService",
 }
 
@@ -23,18 +25,35 @@ for _, name in LOAD_ORDER do
 	services[name] = require(ServicesFolder:WaitForChild(name))
 end
 
-for _, name in LOAD_ORDER do
+-- service ไหนพัง ให้ตัวอื่นยังทำงานต่อ และบอกชัดๆ ใน Output ว่าตัวไหนพังเพราะอะไร
+local failed = {}
+local function run(name: string, method: string)
 	local service = services[name]
-	if service.Init then
-		service:Init()
+	if failed[name] or not service[method] then
+		return
+	end
+	local ok, err = xpcall(function()
+		service[method](service)
+	end, debug.traceback)
+	if not ok then
+		failed[name] = true
+		warn(("[Server] %s:%s() พัง -> %s"):format(name, method, tostring(err)))
 	end
 end
 
 for _, name in LOAD_ORDER do
-	local service = services[name]
-	if service.Start then
-		service:Start()
-	end
+	run(name, "Init")
+end
+for _, name in LOAD_ORDER do
+	run(name, "Start")
 end
 
-print("[Server] Services started:", table.concat(LOAD_ORDER, ", "))
+if next(failed) then
+	local names = {}
+	for name in failed do
+		table.insert(names, name)
+	end
+	warn("[Server] service ที่พัง: " .. table.concat(names, ", ") .. " (ดูข้อความด้านบนใน Output)")
+else
+	print("[Server] Services started:", table.concat(LOAD_ORDER, ", "))
+end

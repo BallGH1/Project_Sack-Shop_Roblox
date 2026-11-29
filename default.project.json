@@ -25,6 +25,18 @@
         },
         "DecorAction": {
           "$className": "RemoteFunction"
+        },
+        "WashAction": {
+          "$className": "RemoteFunction"
+        },
+        "OpenWashMenu": {
+          "$className": "RemoteEvent"
+        },
+        "OpenSewMenu": {
+          "$className": "RemoteEvent"
+        },
+        "SewAction": {
+          "$className": "RemoteFunction"
         }
       }
     },
@@ -43,44 +55,25 @@
     "Workspace": {
       "$properties": {
         "FilteringEnabled": true
-      },
-      "Baseplate": {
-        "$className": "Part",
-        "$properties": {
-          "Anchored": true,
-          "Color": [
-            0.36,
-            0.55,
-            0.27
-          ],
-          "Locked": true,
-          "Position": [
-            0,
-            -10,
-            0
-          ],
-          "Size": [
-            1400,
-            20,
-            1400
-          ],
-          "Material": {
-            "Enum": 1280
-          }
-        }
       }
     },
     "Lighting": {
       "$properties": {
-        "Ambient": [
-          0,
-          0,
-          0
-        ],
-        "Brightness": 2,
+        "Ambient": [0.3373, 0.3059, 0.3922],
+        "OutdoorAmbient": [0.549, 0.4941, 0.5882],
+        "ColorShift_Top": [1.0, 0.698, 0.4078],
+        "ColorShift_Bottom": [0.2745, 0.1725, 0.3137],
+        "Brightness": 3.8,
+        "ClockTime": 17.55,
+        "GeographicLatitude": 18,
+        "ExposureCompensation": 0.1,
+        "EnvironmentDiffuseScale": 1,
+        "EnvironmentSpecularScale": 1,
+        "ShadowSoftness": 0.1,
         "GlobalShadows": true,
         "Outlines": false,
-        "Technology": "Voxel"
+        "LightingStyle": "Realistic",
+        "PrioritizeLightingQuality": true
       }
     },
     "SoundService": {

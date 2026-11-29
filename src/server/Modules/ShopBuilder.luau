@@ -204,11 +204,7 @@ local function buildInterior(model: Model, o: CFrame)
 	light.Shadows = true
 	light.Parent = bulb
 
-	-- เคาน์เตอร์ทำจากพาเลทซ้อนกัน + ไม้อัดแผ่นบน + กล่องเก็บเงินสังกะสี
-	part(props, o, "PalletLow", Vector3.new(6, 1, 4), at(-14, 1.9, 19), C.Wood, M.Planks)
-	part(props, o, "PalletHigh", Vector3.new(6, 1, 4), rot(-14, 2.9, 19, 0, 4, 0), C.Wood, M.Planks)
-	part(props, o, "CounterTop", Vector3.new(6.5, 0.2, 4.5), rot(-14, 3.5, 19, 0, 2, 0), C.Plywood, M.Wood)
-	part(props, o, "CashBox", Vector3.new(1.5, 0.8, 1), rot(-13, 4, 19, 0, -10, 0), Color3.fromRGB(60, 90, 70), M.Rust)
+	-- เคาน์เตอร์พาเลท + ราวท่อเหล็กเก่า เป็นของตกแต่งแล้ว (Config/Furniture.Starter) ผู้เล่นย้าย/เก็บได้
 
 	-- เก้าอี้พลาสติกเก่า ๆ (หันเอียง)
 	local chair = o * rot(-17.5, 1.4, 10.5, 0, 75, 0) -- ชิดผนังซ้าย ไม่ขวางทางลูกค้าไปเคาน์เตอร์
@@ -222,14 +218,6 @@ local function buildInterior(model: Model, o: CFrame)
 	part(props, o, "Box", Vector3.new(3, 2.5, 3), at(16, 2.65, 22), C.Cardboard, M.Cardboard)
 	part(props, o, "Box", Vector3.new(2.6, 2.2, 2.6), rot(16.3, 5, 21.8, 0, 12, 0), C.Cardboard, M.Cardboard)
 	part(props, o, "Box", Vector3.new(3, 2, 2.5), rot(12.3, 2.4, 22.3, 0, 30, 0), C.Cardboard, M.Cardboard)
-
-	-- ราวท่อเหล็กเก่าชิดผนังขวา (ยังว่าง ไว้แขวนเสื้อขายใน Phase 1 ข้อ 6)
-	local rack = Instance.new("Model")
-	rack.Name = "OldRack"
-	rack.Parent = props
-	part(rack, o, "RackPole", Vector3.new(0.3, 6, 0.3), at(17.5, 4.4, 4), C.Pipe, M.Rust)
-	part(rack, o, "RackPole", Vector3.new(0.3, 6, 0.3), at(17.5, 4.4, 14), C.Pipe, M.Rust)
-	part(rack, o, "RackBar", Vector3.new(0.3, 0.3, 10.3), at(17.5, 7.4, 9), C.Pipe, M.Rust)
 
 	-- ของรก ๆ ที่ลานหน้าร้าน: ยางรถเก่า ถุงขยะ พาเลทพิงผนัง
 	local tireUpright = CFrame.Angles(0, 0, rad(90)) -- Cylinder แกนอยู่ที่ X ต้องหมุนให้ตั้ง
@@ -246,54 +234,32 @@ local function buildFixtures(model: Model, o: CFrame)
 	fixtures.Name = "Fixtures"
 	fixtures.Parent = model
 
-	-- โซนเปิดกระสอบ (Phase 1 ข้อ 5): กรอบเทปเหลืองบนพื้น
+	-- โซนเปิดกระสอบ (Phase 1 ข้อ 5): กรอบเทปเหลือง PlotService วาดให้จากขนาดโซนนี้
 	local zoneCenter = at(0, 1.5, 17)
 	part(fixtures, o, "SackOpenZone", Vector3.new(8, 0.2, 8), zoneCenter, C.Tape, M.Plastic, {
 		Transparency = 1,
 		CanCollide = false,
 		CanTouch = false,
 	})
-	local tape = { CanCollide = false, CanQuery = false, CanTouch = false }
-	part(fixtures, o, "Tape", Vector3.new(8, 0.05, 0.5), at(0, 1.43, 13.25), C.Tape, M.Plastic, tape)
-	part(fixtures, o, "Tape", Vector3.new(8, 0.05, 0.5), rot(0.2, 1.43, 20.75, 0, 1.5, 0), C.Tape, M.Plastic, tape)
-	part(fixtures, o, "Tape", Vector3.new(0.5, 0.05, 7), at(-3.75, 1.43, 17), C.Tape, M.Plastic, tape)
-	part(fixtures, o, "Tape", Vector3.new(0.5, 0.05, 6), at(3.75, 1.43, 16.5), C.Tape, M.Plastic, tape) -- เทปลอกไปนิดนึง
 
 	local hidden = { Transparency = 1, CanCollide = false, CanQuery = false, CanTouch = false }
 
-	-- ช่องแขวนเสื้อบนราว OldRack (ShopService ใช้) หน้าเสื้อหันเข้ากลางร้าน
-	local rackSlots = Instance.new("Folder")
-	rackSlots.Name = "RackSlots"
-	rackSlots.Parent = fixtures
-	for i, z in { 5.3, 7.9, 10.5, 13.1 } do
-		part(rackSlots, o, "Slot" .. i, Vector3.new(0.5, 2.4, 2.2), at(17.5, 5.75, z), C.Tape, M.Plastic, hidden)
-	end
-
-	-- จุดเดินของ NPC ลูกค้า (NPCService ใช้): เกิดหน้าลาน → ประตู → ยืนดูราว
+	-- จุดเดินของ NPC ลูกค้า (NPCService ใช้): เกิดหน้าลาน → ประตู → (ยืนดูของตกแต่งแต่ละชิ้น) → ทางเดินไปเคาน์เตอร์
 	part(fixtures, o, "NpcSpawn", Vector3.new(1, 1, 1), at(0, 1.5, -33), C.Tape, M.Plastic, hidden)
 	part(fixtures, o, "NpcEntrance", Vector3.new(1, 1, 1), at(0, 1.9, -2), C.Tape, M.Plastic, hidden)
-	part(fixtures, o, "NpcBrowse", Vector3.new(1, 1, 1), at(13.5, 1.9, 9.2), C.Tape, M.Plastic, hidden)
-	-- ทางเดินไปเคาน์เตอร์ + คิวจ่ายเงิน (ช่อง 1 = หน้าเคาน์เตอร์, ช่อง 2 = ต่อคิว)
 	part(fixtures, o, "NpcAisle", Vector3.new(1, 1, 1), at(-6, 1.9, 10.5), C.Tape, M.Plastic, hidden)
-	part(fixtures, o, "CheckoutSpot1", Vector3.new(1, 1, 1), at(-14, 1.9, 15.4), C.Tape, M.Plastic, hidden)
-	part(fixtures, o, "CheckoutSpot2", Vector3.new(1, 1, 1), at(-14, 1.9, 12.2), C.Tape, M.Plastic, hidden)
-	-- เครื่องคิดเงินบนเคาน์เตอร์ (ปุ่ม "คิดเงิน") + จุดยืนแคชเชียร์ (ไว้ใช้ตอนจ้างพนักงานในอนาคต)
-	part(fixtures, o, "Register", Vector3.new(1.6, 1, 1.2), at(-14, 4.1, 19), C.Tape, M.Plastic, hidden)
-	part(fixtures, o, "CashierSpot", Vector3.new(1, 1, 1), at(-14, 1.9, 23), C.Tape, M.Plastic, hidden)
 
 	-- พื้นที่วางของตกแต่ง (PlacementRules ใช้) ล่องหน ไม่ชน แต่ raycast/ตรวจทับได้
 	local queryable = { Transparency = 1, CanCollide = false, CanQuery = true, CanTouch = false }
 	part(fixtures, o, "BuildArea", Vector3.new(40, 0.2, 30), at(0, 1.5, 10), C.Tape, M.Plastic, queryable)
 	-- ผนังด้านใน: -Z ของแผ่นหันเข้าร้าน, ผิว +Z แนบผนัง
-	part(fixtures, o, "WallBack", Vector3.new(39.5, 11, 0.3), at(0, 7.4, 24.85), C.Tape, M.Plastic, queryable)
-	part(fixtures, o, "WallLeft", Vector3.new(29.5, 11, 0.3), rot(-19.85, 7.4, 10, 0, -90, 0), C.Tape, M.Plastic, queryable)
-	part(fixtures, o, "WallRight", Vector3.new(29.5, 11, 0.3), rot(19.85, 7.4, 10, 0, 90, 0), C.Tape, M.Plastic, queryable)
-	-- พื้นที่ห้ามวางของบนพื้น (ทางเดินลูกค้า / โซนเปิดกระสอบ / คิวจ่ายเงิน)
+	-- (ชื่อต้องไม่ซ้ำกับผนังจริงใน Building ไม่งั้นระบบจะหาเจอผนังจริงแทน)
+	part(fixtures, o, "BuildWallBack", Vector3.new(39.5, 11, 0.3), at(0, 7.4, 24.85), C.Tape, M.Plastic, queryable)
+	part(fixtures, o, "BuildWallLeft", Vector3.new(29.5, 11, 0.3), rot(-19.85, 7.4, 10, 0, -90, 0), C.Tape, M.Plastic, queryable)
+	part(fixtures, o, "BuildWallRight", Vector3.new(29.5, 11, 0.3), rot(19.85, 7.4, 10, 0, 90, 0), C.Tape, M.Plastic, queryable)
+	-- พื้นที่ห้ามวางของบนพื้น (ทางเข้า / โซนเปิดกระสอบ) คิวจ่ายเงินรวมอยู่ในขนาดของเคาน์เตอร์แล้ว
 	part(fixtures, o, "NoBuildEntrance", Vector3.new(8, 6, 7), at(0, 4, -1.5), C.Tape, M.Plastic, queryable)
 	part(fixtures, o, "NoBuildSackZone", Vector3.new(9.5, 6, 9.5), at(0, 4, 17), C.Tape, M.Plastic, queryable)
-	part(fixtures, o, "NoBuildCheckout", Vector3.new(10, 6, 7), at(-13, 4, 13.5), C.Tape, M.Plastic, queryable)
-	part(fixtures, o, "NoBuildCashier", Vector3.new(6, 6, 3.6), at(-14, 4, 23), C.Tape, M.Plastic, queryable)
-	part(fixtures, o, "NoBuildRackAisle", Vector3.new(5, 6, 11), at(13.5, 4, 9.2), C.Tape, M.Plastic, queryable)
 end
 
 ---------------------------------------------------------------------

@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 
 local DATA_CONFIG = GameConfig.Data
 local CURRENT_VERSION = 1
@@ -57,6 +58,8 @@ local function newTemplate()
 		Money = GameConfig.StartingMoney,
 		PendingSacks = {}, -- กระสอบที่วางในร้านแล้วแต่ยังไม่เปิด: { {Id, TypeId}, ... }
 		Furniture = {}, -- ของตกแต่งที่วางในร้าน: [furnitureId] = { Type, X, Z, Rot } หรือ { Type, Wall, U, V }
+		StarterGiven = false, -- ได้ของตกแต่งเริ่มต้น (เคาน์เตอร์ + ราวเหล็กเก่า) ไปแล้วหรือยัง
+		Washing = {}, -- เสื้อที่อยู่ในเครื่องซักผ้า: [furnitureId | "city"] = { Shirts, EndsAt, Duration, Kind }
 		Displayed = {}, -- เสื้อที่แขวนขาย: ["ช่อง"] = { ShirtId, Price } (key เป็น string เพราะ DataStore ไม่ชอบ array โหว่)
 		Shirts = {}, -- [shirtId] = ShirtData (Phase 1 ข้อ 5) เก็บ trueValue ได้เพราะ DataStore อยู่ฝั่ง server
 		Upgrades = {}, -- [upgradeId] = level
@@ -68,6 +71,27 @@ local function newTemplate()
 			ShirtsSold = 0,
 		},
 	}
+end
+
+-- ของตกแต่งเริ่มต้น (Config/Furniture.Starter) ให้ครั้งเดียว ทั้งผู้เล่นใหม่และผู้เล่นเก่า
+-- ผู้เล่นเก่า: เสื้อที่เคยแขวนบนราวเหล็กเดิมของร้าน (ช่อง "1".."4") ย้ายไปอยู่บนราวเหล็กเก่าชิ้นใหม่
+local function giveStarterFurniture(data: { [string]: any })
+	if data.StarterGiven then
+		return
+	end
+	data.StarterGiven = true
+	for _, item in Furniture.Starter do
+		if data.Furniture[item.Key] == nil then
+			data.Furniture[item.Key] = { Type = item.Type, X = item.X, Z = item.Z, Rot = item.Rot, Free = true }
+		end
+	end
+	for index = 1, 4 do
+		local old = data.Displayed[tostring(index)]
+		if old then
+			data.Displayed[tostring(index)] = nil
+			data.Displayed["starter-rack:" .. index] = old
+		end
+	end
 end
 
 -- เติม key ที่ขาดจาก template (ไม่ลบ/ไม่ทับของเดิม)
@@ -161,6 +185,7 @@ local function loadData(player: Player): { [string]: any }?
 
 		if ok and result and not lockedByOther then
 			reconcile(result, newTemplate())
+			giveStarterFurniture(result)
 			result.Version = CURRENT_VERSION
 			return result
 		end

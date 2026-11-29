@@ -5,6 +5,7 @@
 -- ส่วน trueValue ของเสื้อแต่ละตัวสุ่มและเก็บบน server เท่านั้น (ShirtGenerator)
 
 local Rarities = require(script.Parent.Rarities)
+local GameConfig = require(script.Parent.GameConfig)
 
 export type ConditionTier = {
 	Min: number, -- condition ต่ำสุดของระดับนี้
@@ -21,6 +22,67 @@ ShirtRules.Defects = {
 	faded = { Name = "สีซีด" },
 	stretched = { Name = "ผ้ายืด" },
 }
+
+-- ตำแหน่ง/ขนาดคราบบนตัวเสื้อ (สุ่มจาก id เสื้อ ให้ออกมาเหมือนเดิมทุกครั้ง ทั้งบนราวและในการ์ด)
+-- คืนรายการ { X, Y = -0.5..0.5 ของความกว้าง/สูงตัวเสื้อ, Size = สัดส่วนความกว้างตัวเสื้อ, Color }
+function ShirtRules.StainSpots(shirtId: string): { { X: number, Y: number, Size: number, Color: Color3 } }
+	local seed = 0
+	for i = 1, #shirtId do
+		seed = (seed * 31 + string.byte(shirtId, i)) % 2147483647
+	end
+	local rng = Random.new(seed)
+	local spots = {}
+	for _ = 1, rng:NextInteger(2, 3) do
+		table.insert(spots, {
+			X = rng:NextNumber(-0.28, 0.28),
+			Y = rng:NextNumber(-0.3, 0.2),
+			Size = rng:NextNumber(0.14, 0.26),
+			Color = Color3.fromRGB(120, 86, 52):Lerp(Color3.fromRGB(90, 96, 70), rng:NextNumber()),
+		})
+	end
+	return spots
+end
+
+-- ตำหนิที่ซ่อมได้ที่ร้านเย็บผ้า
+ShirtRules.SewDefects = { "hole", "stretched" }
+ShirtRules.DamageLevelNames = { "เล็ก", "กลาง", "ใหญ่" }
+
+-- ขนาดความเสียหาย 1 = เล็ก, 2 = กลาง, 3 = ใหญ่ (ดูจากสภาพเสื้อ ยิ่งเยินยิ่งขาดใหญ่)
+function ShirtRules.DamageLevel(condition: number): number
+	if condition <= 20 then
+		return 3
+	elseif condition <= 35 then
+		return 2
+	end
+	return 1
+end
+
+export type RepairQuote = { Level: number, LevelName: string, Price: number, MaxGain: number, Stitches: number }
+
+-- ราคา/สภาพที่เพิ่ม/จำนวนเข็ม ของการซ่อมตำหนิ 1 อย่าง (client ใช้แสดงผล server ใช้คิดเงินจริง)
+function ShirtRules.RepairQuote(rarityName: string, condition: number): RepairQuote
+	local config = GameConfig.Tailor
+	local level = ShirtRules.DamageLevel(condition)
+	local base = config.BasePrice[rarityName] or config.BasePrice.Common
+	return {
+		Level = level,
+		LevelName = ShirtRules.DamageLevelNames[level],
+		Price = math.max(1, math.round(base * config.LevelPriceMultiplier[level])),
+		MaxGain = config.LevelGain[level],
+		Stitches = config.LevelStitches[level],
+	}
+end
+
+-- ตำแหน่งรอยขาดบนตัวเสื้อ (สุ่มจาก id เสื้อ ให้ตรงกันทั้งบนราวและในการ์ด)
+-- X, Y = -0.5..0.5 ของความกว้าง/สูงตัวเสื้อ, Angle = องศาของรอยขาด
+function ShirtRules.HoleSpot(shirtId: string): { X: number, Y: number, Angle: number }
+	local seed = 7
+	for i = 1, #shirtId do
+		seed = (seed * 37 + string.byte(shirtId, i)) % 2147483647
+	end
+	local rng = Random.new(seed)
+	return { X = rng:NextNumber(-0.22, 0.22), Y = rng:NextNumber(-0.25, 0.1), Angle = rng:NextNumber(-40, 40) }
+end
 
 -- ระดับสภาพตามข้อ 3.2 (เรียงจากดีสุด)
 ShirtRules.ConditionTiers = {

@@ -1,9 +1,14 @@
 -- FurnitureBuilder: สร้างโมเดลของตกแต่งร้าน (ใช้ทั้งบน server ของจริง และบน client เป็นเงาตอนเลือกที่วาง/รูปไอคอน)
 --
+-- ถ้ามีโมเดลที่แต่งใน Studio ที่ ReplicatedStorage.FurnitureModels.<Id> จะ clone อันนั้น (ต้องมี Part ชื่อ Hitbox)
+-- ไม่มีก็สร้างจากโค้ดด้านล่าง
+--
 -- โมเดลที่ได้: จุดกึ่งกลางอยู่ที่ (0,0,0) และ PrimaryPart = "Hitbox" (กล่องล่องหนขนาดเท่า def.Size)
 --   หน้าของเฟอร์นิเจอร์ = -Z (ลูกค้ายืนดูด้านนี้)
 --   Slot1..SlotN  = จุดแขวนเสื้อ (ด้านลายของเสื้อหันไปทาง -Z ของช่อง)
 --   BrowsePoint   = จุดที่ลูกค้า NPC ยืนดู
+
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local FurnitureBuilder = {}
 
@@ -16,6 +21,8 @@ end
 
 local M = {
 	Metal = material("Metal"),
+	Rust = material("CorrodedMetal"),
+	Planks = material("WoodPlanks"),
 	Wood = material("Wood"),
 	Glass = material("Glass"),
 	Neon = material("Neon"),
@@ -31,7 +38,17 @@ local C = {
 	Glass = Color3.fromRGB(200, 230, 255),
 	Felt = Color3.fromRGB(48, 34, 34),
 	Light = Color3.fromRGB(255, 236, 200),
+	Pipe = Color3.fromRGB(105, 100, 95),
+	Pallet = Color3.fromRGB(150, 115, 80),
+	Plywood = Color3.fromRGB(205, 180, 135),
+	CashBox = Color3.fromRGB(60, 90, 70),
 }
+
+local rad = math.rad
+
+-- Cylinder ของ Roblox แกนอยู่ที่ X: หมุนให้แกนชี้ทิศที่ต้องการ
+local AXIS_Z = CFrame.Angles(0, math.pi / 2, 0)
+local AXIS_Y = CFrame.Angles(0, 0, math.pi / 2)
 
 local function part(model: Model, name: string, size: Vector3, cframe: CFrame, color: Color3, mat: Enum.Material, collide: boolean?): Part
 	local p = Instance.new("Part")
@@ -56,9 +73,17 @@ local function hidden(model: Model, name: string, size: Vector3, cframe: CFrame)
 	return p
 end
 
-local function slot(model: Model, index: number, cframe: CFrame)
+-- hangOffset = ระยะจากกลางช่องขึ้นไปถึงราว/ก้านแขวน (ShopService วางบ่าเสื้อให้อยู่ใต้จุดนี้)
+-- fitSize = กรอบที่เสื้อต้องอยู่ข้างใน (กว้าง, สูง) ถ้าเสื้อใหญ่กว่าจะย่อลง (ใช้กับกรอบติดผนัง)
+local function slot(model: Model, index: number, cframe: CFrame, hangOffset: number?, fitSize: Vector2?)
 	local p = hidden(model, "Slot" .. index, Vector3.new(0.5, 2.4, 2.2), cframe)
 	p:SetAttribute("SlotIndex", index)
+	if hangOffset then
+		p:SetAttribute("HangOffset", hangOffset)
+	end
+	if fitSize then
+		p:SetAttribute("FitSize", fitSize)
+	end
 end
 
 ---------------------------------------------------------------------
@@ -66,6 +91,314 @@ end
 ---------------------------------------------------------------------
 
 local builders = {}
+
+local CLOTHES = { Color3.fromRGB(220, 70, 70), Color3.fromRGB(70, 120, 210), Color3.fromRGB(240, 200, 60), Color3.fromRGB(90, 180, 110) }
+
+local function disc(model: Instance, name: string, diameter: number, thickness: number, cframe: CFrame, color: Color3, mat: Enum.Material): Part
+	local p = part(model :: Model, name, Vector3.new(thickness, diameter, diameter), cframe, color, mat, false)
+	p.Shape = Enum.PartType.Cylinder
+	return p
+end
+
+local function ball(model: Instance, name: string, diameter: number, cframe: CFrame, color: Color3, mat: Enum.Material): Part
+	local p = part(model :: Model, name, Vector3.new(diameter, diameter, diameter), cframe, color, mat, false)
+	p.Shape = Enum.PartType.Ball
+	return p
+end
+
+-- กล่องขอบมน (มนเฉพาะขอบแนวตั้ง 4 มุม): กล่อง 2 ใบไขว้กัน + ทรงกระบอกที่มุม
+local function roundedBox(model: Model, name: string, size: Vector3, cframe: CFrame, color: Color3, mat: Enum.Material, radius: number)
+	part(model, name, Vector3.new(size.X - radius * 2, size.Y, size.Z), cframe, color, mat)
+	part(model, name .. "Side", Vector3.new(size.X, size.Y, size.Z - radius * 2), cframe, color, mat)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			local corner = cframe * CFrame.new(sx * (size.X / 2 - radius), 0, sz * (size.Z / 2 - radius))
+			disc(model, name .. "Edge", radius * 2, size.Y, corner * AXIS_Y, color, mat)
+		end
+	end
+end
+
+local function feet(model: Model, w: number, d: number, bottom: number)
+	for _, sx in { -1, 1 } do
+		for _, sz in { -1, 1 } do
+			disc(model, "Foot", 0.36, 0.22, CFrame.new(sx * (w / 2 - 0.45), bottom + 0.11, sz * (d / 2 - 0.45)) * AXIS_Y, Color3.fromRGB(40, 40, 44), M.Plastic)
+		end
+	end
+end
+
+-- จอเวลา (client เขียนเวลาที่เหลือลง TextLabel ชื่อ DisplayText)
+local function display(model: Model, size: Vector2, cframe: CFrame)
+	local screen = part(model, "Display", Vector3.new(size.X, size.Y, 0.04), cframe, Color3.fromRGB(18, 22, 26), M.Glass, false)
+	screen.Reflectance = 0.1
+	local surface = Instance.new("SurfaceGui")
+	surface.Name = "DisplayGui"
+	surface.Face = Enum.NormalId.Front
+	surface.LightInfluence = 0
+	surface.Brightness = 2
+	surface.CanvasSize = Vector2.new(200, math.floor(200 * size.Y / size.X))
+	surface.Parent = screen
+	local text = Instance.new("TextLabel")
+	text.Name = "DisplayText"
+	text.BackgroundTransparency = 1
+	text.Size = UDim2.fromScale(1, 1)
+	text.Font = Enum.Font.Code
+	text.TextScaled = true
+	text.TextColor3 = Color3.fromRGB(90, 220, 255)
+	text.Text = "--:--"
+	text.Parent = surface
+end
+
+-- ปุ่มหมุนเลือกโปรแกรม: วงแหวนโครเมียม + ลูกบิด + ขีดบอกตำแหน่ง + ไฟโปรแกรมรอบ ๆ
+local function dial(model: Model, cframe: CFrame, diameter: number)
+	disc(model, "DialRing", diameter, 0.04, cframe * CFrame.new(0, 0, -0.02) * AXIS_Z, C.Chrome, M.Metal)
+	disc(model, "DialFace", diameter * 0.86, 0.05, cframe * CFrame.new(0, 0, -0.04) * AXIS_Z, Color3.fromRGB(35, 38, 44), M.Plastic)
+	disc(model, "Knob", diameter * 0.62, 0.16, cframe * CFrame.new(0, 0, -0.12) * AXIS_Z, Color3.fromRGB(205, 208, 214), M.Metal)
+	disc(model, "KnobCap", diameter * 0.4, 0.03, cframe * CFrame.new(0, 0, -0.21) * AXIS_Z, Color3.fromRGB(150, 155, 165), M.Metal)
+	part(model, "KnobMark", Vector3.new(0.035, diameter * 0.2, 0.03), cframe * CFrame.new(0, diameter * 0.2, -0.21), Color3.fromRGB(255, 120, 40), M.Neon, false)
+	for i = 0, 7 do
+		local angle = math.rad(-120 + i * 34)
+		local r = diameter * 0.43
+		ball(model, "ProgramDot", diameter * 0.06, cframe * CFrame.new(math.sin(angle) * r, math.cos(angle) * r, -0.07), if i == 2 then Color3.fromRGB(90, 220, 255) else Color3.fromRGB(120, 125, 135), if i == 2 then M.Neon else M.Plastic)
+	end
+end
+
+local function button(model: Model, cframe: CFrame, diameter: number, color: Color3)
+	disc(model, "ButtonRim", diameter * 1.3, 0.03, cframe * CFrame.new(0, 0, -0.015) * AXIS_Z, Color3.fromRGB(150, 155, 165), M.Metal)
+	disc(model, "Button", diameter, 0.07, cframe * CFrame.new(0, 0, -0.05) * AXIS_Z, color, M.Plastic)
+end
+
+-- ไฟสถานะ (client เปลี่ยนสีลูกชื่อ Light) + ขอบรอบไฟ
+local function light(model: Model, cframe: CFrame)
+	disc(model, "LightRim", 0.34, 0.04, cframe * CFrame.new(0, 0, 0.04) * AXIS_Z, C.Chrome, M.Metal)
+	ball(model, "Light", 0.24, cframe, Color3.fromRGB(90, 90, 90), M.Neon)
+end
+
+-- ถังซัก = Model ชื่อ Drum (client หมุนทั้งก้อนรอบ WorldPivot ตามแกน -Z ของ pivot)
+--   origin = กลางหน้าถัง, depth = ระยะที่ถังยื่นออกจาก origin (ให้พ้นขอบประตูที่วางทับอยู่)
+--   axis "Z" = ฝาหน้า / "Y" = ฝาบน
+local function drum(model: Model, origin: CFrame, diameter: number, axis: string, depth: number)
+	local d = Instance.new("Model")
+	d.Name = "Drum"
+	d:SetAttribute("SpinAxis", axis)
+	d.Parent = model
+	local face = (if axis == "Y" then origin * CFrame.Angles(math.pi / 2, 0, 0) else origin) * CFrame.new(0, 0, -depth)
+	-- ผนังถังสแตนเลส + รูพรุนเป็นวง (เห็นชัดเวลาหมุน)
+	disc(d, "DrumInner", diameter, 0.04, face * CFrame.new(0, 0, -0.02) * AXIS_Z, Color3.fromRGB(118, 124, 132), M.Metal)
+	disc(d, "DrumHub", diameter * 0.22, 0.04, face * CFrame.new(0, 0, -0.04) * AXIS_Z, Color3.fromRGB(80, 84, 92), M.Metal)
+	for ring, count in { 14, 9 } do
+		local r = diameter * (if ring == 1 then 0.42 else 0.3)
+		for i = 0, count - 1 do
+			local angle = (i + ring * 0.5) * math.pi * 2 / count
+			disc(d, "DrumHole", diameter * 0.045, 0.01, face * CFrame.new(math.cos(angle) * r, math.sin(angle) * r, -0.045) * AXIS_Z, Color3.fromRGB(45, 48, 54), M.Plastic)
+		end
+	end
+	-- ครีบยกผ้า 3 อัน
+	for i = 0, 2 do
+		local angle = i * math.pi * 2 / 3
+		part(d, "Paddle", Vector3.new(diameter * 0.09, diameter * 0.3, 0.1), face * CFrame.Angles(0, 0, angle) * CFrame.new(0, diameter * 0.3, -0.09), Color3.fromRGB(200, 204, 210), M.Metal, false)
+	end
+	-- ผ้าในถัง: ก้อนผ้าหลายสีซ้อนกันเยื้อง ๆ
+	for i, color in CLOTHES do
+		local angle = math.rad(200 + i * 38)
+		local r = diameter * 0.24
+		disc(d, "Clothes", diameter * (0.36 - i * 0.02), 0.06, face * CFrame.new(math.cos(angle) * r, math.sin(angle) * r, -0.1 - i * 0.012) * AXIS_Z, color, M.Fabric)
+	end
+	local window = disc(d, "Window", diameter, 0.03, face * CFrame.new(0, 0, -0.2) * AXIS_Z, Color3.fromRGB(170, 215, 240), M.Glass)
+	window.Transparency = 0.6
+	d.WorldPivot = face
+end
+
+-- ประตูฝาหน้า: ขอบโครเมียม > หน้าประตู > ยางขอบ > ถัง+กระจก > แสงสะท้อน + บานพับ + มือจับ
+local function frontDoor(model: Model, center: CFrame, outer: number, styleColor: Color3, bolts: boolean)
+	local glass = outer * 0.66
+	disc(model, "DoorRing", outer, 0.16, center * CFrame.new(0, 0, -0.08) * AXIS_Z, C.Chrome, M.Metal)
+	disc(model, "DoorFace", outer - 0.22, 0.04, center * CFrame.new(0, 0, -0.18) * AXIS_Z, styleColor, M.Plastic)
+	disc(model, "DoorInnerRing", glass + 0.26, 0.04, center * CFrame.new(0, 0, -0.21) * AXIS_Z, C.Chrome, M.Metal)
+	disc(model, "Gasket", glass + 0.1, 0.03, center * CFrame.new(0, 0, -0.235) * AXIS_Z, Color3.fromRGB(30, 30, 34), M.Plastic)
+	drum(model, center, glass, "Z", 0.25)
+	-- แสงสะท้อนบนกระจก (ไม่หมุนตามถัง)
+	local glare = part(model, "Glare", Vector3.new(glass * 0.08, glass * 0.42, 0.01), center * CFrame.new(-glass * 0.2, glass * 0.14, -0.47) * CFrame.Angles(0, 0, math.rad(35)), Color3.new(1, 1, 1), M.Glass, false)
+	glare.Transparency = 0.7
+	-- บานพับซ้าย + มือจับขวา
+	for _, y in { 0.28, -0.28 } do
+		part(model, "Hinge", Vector3.new(0.3, outer * 0.12, 0.22), center * CFrame.new(-outer / 2 - 0.05, outer * y, -0.12), C.Chrome, M.Metal, false)
+	end
+	part(model, "HandleBase", Vector3.new(0.22, outer * 0.36, 0.06), center * CFrame.new(outer / 2 - 0.26, 0, -0.22), Color3.fromRGB(40, 42, 48), M.Plastic, false)
+	part(model, "Handle", Vector3.new(0.14, outer * 0.32, 0.12), center * CFrame.new(outer / 2 - 0.26, 0, -0.29), C.Chrome, M.Metal, false)
+	if bolts then
+		for i = 0, 9 do
+			local angle = i * math.pi * 2 / 10
+			local r = outer / 2 - 0.05
+			ball(model, "Bolt", 0.12, center * CFrame.new(math.cos(angle) * r, math.sin(angle) * r, -0.16), Color3.fromRGB(95, 98, 104), M.Metal)
+		end
+	end
+end
+
+-- เครื่องฝาหน้า (รุ่นอุตสาหกรรมใช้ร่วม): แผงควบคุมด้านบน ประตูกลมตรงกลาง แผงเก็บท่อด้านล่าง
+local function frontLoader(model: Model, size: Vector3, industrial: boolean)
+	local w, h, d = size.X, size.Y, size.Z
+	local s = w / 4.6 -- สเกลรายละเอียดตามความกว้าง
+	local bottom = -h / 2
+	local fz = -d / 2
+	local bodyColor = if industrial then Color3.fromRGB(176, 182, 190) else Color3.fromRGB(245, 245, 242)
+	local bodyMat = if industrial then M.Metal else M.Plastic
+	local trim = if industrial then Color3.fromRGB(70, 74, 82) else Color3.fromRGB(214, 218, 224)
+
+	feet(model, w, d, bottom)
+	local bodyBottom = bottom + 0.2
+	local bodyTop = h / 2 - 0.12
+	local bodyH = bodyTop - bodyBottom
+	roundedBox(model, "Body", Vector3.new(w, bodyH, d), CFrame.new(0, bodyBottom + bodyH / 2, 0), bodyColor, bodyMat, 0.22)
+	part(model, "Top", Vector3.new(w - 0.06, 0.12, d - 0.06), CFrame.new(0, bodyTop + 0.06, 0), trim, if industrial then material("DiamondPlate") else M.Plastic)
+
+	-- แผงควบคุม
+	local panelH = 0.95 * s
+	local panelY = bodyTop - panelH / 2 - 0.05
+	local panel = CFrame.new(0, panelY, fz - 0.03)
+	part(model, "Panel", Vector3.new(w - 0.24, panelH, 0.06), panel, trim, M.Plastic, false)
+	part(model, "PanelSeam", Vector3.new(w - 0.1, 0.04, 0.04), CFrame.new(0, panelY - panelH / 2 - 0.04, fz - 0.01), Color3.fromRGB(60, 62, 68), M.Plastic, false)
+	-- ลิ้นชักใส่ผงซักฟอก
+	local drawerW = w * 0.28
+	local drawerX = -w / 2 + 0.2 + drawerW / 2
+	part(model, "Drawer", Vector3.new(drawerW, panelH * 0.66, 0.08), panel * CFrame.new(drawerX, 0, -0.06), bodyColor, M.Plastic, false)
+	part(model, "DrawerGrip", Vector3.new(drawerW * 0.6, 0.06, 0.05), panel * CFrame.new(drawerX, -panelH * 0.22, -0.12), Color3.fromRGB(60, 62, 68), M.Plastic, false)
+	-- จอ + ปุ่ม + ไฟ + ปุ่มหมุน
+	display(model, Vector2.new(0.95 * s, 0.4 * s), panel * CFrame.new(-0.12 * s, 0.08 * s, -0.05))
+	button(model, panel * CFrame.new(-0.4 * s, -0.27 * s, -0.03), 0.14 * s, Color3.fromRGB(235, 235, 235))
+	button(model, panel * CFrame.new(-0.12 * s, -0.27 * s, -0.03), 0.14 * s, Color3.fromRGB(235, 235, 235))
+	button(model, panel * CFrame.new(0.16 * s, -0.27 * s, -0.03), 0.14 * s, Color3.fromRGB(90, 200, 120))
+	light(model, panel * CFrame.new(0.6 * s, 0.1 * s, -0.1))
+	dial(model, panel * CFrame.new(w / 2 - 0.65 * s, 0, -0.03), 0.78 * s)
+	if industrial then
+		-- ปุ่มหยุดฉุกเฉิน
+		disc(model, "EStopBase", 0.42, 0.05, panel * CFrame.new(0.6 * s, -0.25 * s, -0.05) * AXIS_Z, Color3.fromRGB(240, 200, 40), M.Plastic)
+		disc(model, "EStop", 0.26, 0.14, panel * CFrame.new(0.6 * s, -0.25 * s, -0.13) * AXIS_Z, Color3.fromRGB(210, 40, 40), M.Plastic)
+	end
+
+	-- แผงล่าง (ช่องเก็บท่อ/ปั๊ม)
+	local kickH = 0.6 * s
+	local kickY = bodyBottom + kickH / 2 + 0.08
+	part(model, "KickPanel", Vector3.new(w - 0.4, kickH, 0.04), CFrame.new(0, kickY, fz - 0.02), trim, M.Plastic, false)
+	part(model, "PumpHatch", Vector3.new(0.6 * s, kickH * 0.7, 0.04), CFrame.new(w / 2 - 0.6 * s, kickY, fz - 0.05), bodyColor, M.Plastic, false)
+	part(model, "PumpHatchSlot", Vector3.new(0.3 * s, 0.05, 0.03), CFrame.new(w / 2 - 0.6 * s, kickY - kickH * 0.2, fz - 0.08), Color3.fromRGB(40, 42, 48), M.Plastic, false)
+	if industrial then
+		-- แถบเตือนเหลืองดำ
+		local stripes = 10
+		local stripeW = (w - 1.6 * s) / stripes
+		for i = 0, stripes - 1 do
+			local x = -w / 2 + 0.25 + stripeW * (i + 0.5)
+			part(model, "Stripe", Vector3.new(stripeW, kickH * 0.4, 0.03), CFrame.new(x, kickY, fz - 0.05) * CFrame.Angles(0, 0, 0), if i % 2 == 0 then Color3.fromRGB(240, 200, 40) else Color3.fromRGB(30, 30, 30), M.Plastic, false)
+		end
+		-- ช่องระบายความร้อนด้านข้าง
+		for _, sx in { -1, 1 } do
+			for i = 0, 4 do
+				part(model, "Vent", Vector3.new(0.04, 0.08, d * 0.4), CFrame.new(sx * (w / 2 + 0.01), bodyTop - 0.6 - i * 0.22, 0.4), Color3.fromRGB(50, 52, 58), M.Plastic, false)
+			end
+		end
+	end
+
+	-- ประตู: อยู่กลางระหว่างแผงควบคุมกับแผงล่าง
+	local doorTop = panelY - panelH / 2 - 0.12
+	local doorBottom = kickY + kickH / 2 + 0.12
+	local outer = math.min(w * 0.8, doorTop - doorBottom)
+	frontDoor(model, CFrame.new(-0.05 * s, (doorTop + doorBottom) / 2, fz), outer, if industrial then Color3.fromRGB(150, 156, 164) else Color3.fromRGB(232, 234, 238), industrial)
+
+	-- ท่อน้ำเข้า/ออกด้านหลัง
+	disc(model, "InletHose", 0.18, 0.3, CFrame.new(-w * 0.25, bodyTop - 0.5, d / 2 + 0.05) * AXIS_Z, Color3.fromRGB(70, 130, 210), M.Plastic)
+	disc(model, "DrainHose", 0.22, 0.3, CFrame.new(w * 0.25, bodyTop - 0.6, d / 2 + 0.05) * AXIS_Z, Color3.fromRGB(120, 122, 128), M.Plastic)
+end
+
+-- เครื่องฝาบน: ถังเปิดด้านบน ฝาแก้วมีกรอบ แผงควบคุมเอียงด้านหลัง
+function builders.WasherTopLoad(model: Model, size: Vector3)
+	local w, h, d = size.X, size.Y, size.Z
+	local bottom = -h / 2
+	local bodyColor = Color3.fromRGB(238, 238, 232)
+	local trim = Color3.fromRGB(212, 216, 222)
+	feet(model, w, d, bottom)
+	local bodyBottom = bottom + 0.2
+	local consoleH = 1.15
+	local deckY = h / 2 - consoleH
+	local bodyH = deckY - bodyBottom
+	roundedBox(model, "Body", Vector3.new(w, bodyH, d), CFrame.new(0, bodyBottom + bodyH / 2, 0), bodyColor, M.Plastic, 0.22)
+	part(model, "Deck", Vector3.new(w - 0.06, 0.1, d - 0.06), CFrame.new(0, deckY + 0.05, 0), trim, M.Plastic)
+	part(model, "BodySeam", Vector3.new(w - 0.1, 0.04, 0.04), CFrame.new(0, deckY - 0.25, -d / 2 - 0.01), Color3.fromRGB(150, 152, 158), M.Plastic, false)
+	part(model, "KickPanel", Vector3.new(w - 0.4, 0.5, 0.04), CFrame.new(0, bodyBottom + 0.33, -d / 2 - 0.02), trim, M.Plastic, false)
+
+	-- แผงควบคุมเอียงด้านหลัง
+	part(model, "ConsoleBack", Vector3.new(w, consoleH, 0.55), CFrame.new(0, deckY + consoleH / 2, d / 2 - 0.275), trim, M.Plastic)
+	local console = CFrame.new(0, deckY + consoleH * 0.5, d / 2 - 0.6) * CFrame.Angles(math.rad(-22), 0, 0)
+	part(model, "Console", Vector3.new(w - 0.1, consoleH * 0.95, 0.16), console, bodyColor, M.Plastic)
+	local face = console * CFrame.new(0, 0, -0.08)
+	display(model, Vector2.new(0.95, 0.4), face * CFrame.new(-0.25, 0.12, -0.02))
+	button(model, face * CFrame.new(-0.55, -0.25, 0), 0.14, Color3.fromRGB(235, 235, 235))
+	button(model, face * CFrame.new(-0.25, -0.25, 0), 0.14, Color3.fromRGB(235, 235, 235))
+	button(model, face * CFrame.new(0.05, -0.25, 0), 0.14, Color3.fromRGB(90, 200, 120))
+	light(model, face * CFrame.new(0.5, 0.1, -0.08))
+	dial(model, face * CFrame.new(w / 2 - 0.65, 0, 0), 0.78)
+	dial(model, face * CFrame.new(-w / 2 + 0.55, 0, 0), 0.6)
+
+	-- ช่องถัง + ฝาแก้ว
+	local diameter = math.min(w, d - 0.6) * 0.66
+	local center = CFrame.new(0, deckY + 0.1, -0.35)
+	disc(model, "TubRim", diameter + 0.4, 0.06, center * CFrame.new(0, 0.03, 0) * AXIS_Y, C.Chrome, M.Metal)
+	disc(model, "TubGasket", diameter + 0.1, 0.03, center * CFrame.new(0, 0.07, 0) * AXIS_Y, Color3.fromRGB(30, 30, 34), M.Plastic)
+	drum(model, center, diameter, "Y", 0.08)
+	local lidSize = diameter + 0.7
+	local lidY = deckY + 0.42
+	for _, sx in { -1, 1 } do
+		part(model, "LidFrame", Vector3.new(0.18, 0.1, lidSize), CFrame.new(sx * (lidSize / 2 - 0.09), lidY, -0.35), bodyColor, M.Plastic, false)
+		part(model, "LidFrame", Vector3.new(lidSize, 0.1, 0.18), CFrame.new(0, lidY, -0.35 + sx * (lidSize / 2 - 0.09)), bodyColor, M.Plastic, false)
+	end
+	local lidGlass = part(model, "LidGlass", Vector3.new(lidSize - 0.3, 0.03, lidSize - 0.3), CFrame.new(0, lidY, -0.35), Color3.fromRGB(150, 190, 210), M.Glass, false)
+	lidGlass.Transparency = 0.7
+	part(model, "LidHandle", Vector3.new(lidSize * 0.4, 0.12, 0.14), CFrame.new(0, lidY + 0.02, -0.35 - lidSize / 2 - 0.04), C.Chrome, M.Metal, false)
+	-- ช่องใส่น้ำยาปรับผ้านุ่ม
+	disc(model, "SoftenerCap", 0.45, 0.06, CFrame.new(-w / 2 + 0.45, deckY + 0.13, -d / 2 + 0.45) * AXIS_Y, Color3.fromRGB(90, 160, 220), M.Plastic)
+
+	disc(model, "InletHose", 0.18, 0.3, CFrame.new(-w * 0.25, deckY + 0.5, d / 2 + 0.05) * AXIS_Z, Color3.fromRGB(70, 130, 210), M.Plastic)
+	disc(model, "DrainHose", 0.22, 0.3, CFrame.new(w * 0.25, deckY + 0.3, d / 2 + 0.05) * AXIS_Z, Color3.fromRGB(120, 122, 128), M.Plastic)
+end
+
+function builders.WasherFrontLoad(model: Model, size: Vector3)
+	frontLoader(model, size, false)
+end
+
+function builders.WasherIndustrial(model: Model, size: Vector3)
+	frontLoader(model, size, true)
+end
+
+-- ราวท่อเหล็กเก่าขึ้นสนิม (ของติดร้านตั้งแต่แรก): ท่อยาวตามแกน X เสื้อแขวนตั้งฉากกับราว
+function builders.RustyRack(model: Model, size: Vector3)
+	local bottom = -size.Y / 2
+	local half = size.X / 2 - 0.3
+	for _, x in { -half, half } do
+		part(model, "Flange", Vector3.new(1, 0.15, 1), CFrame.new(x, bottom + 0.075, 0), C.Pipe, M.Rust)
+		part(model, "RackPole", Vector3.new(0.3, 6, 0.3), CFrame.new(x, bottom + 3, 0), C.Pipe, M.Rust)
+		part(model, "Elbow", Vector3.new(0.42, 0.42, 0.42), CFrame.new(x, bottom + 5.85, 0), C.Pipe, M.Rust)
+	end
+	local barY = bottom + 5.85
+	part(model, "RackBar", Vector3.new(half * 2, 0.3, 0.3), CFrame.new(0, barY, 0), C.Pipe, M.Rust)
+	for i, x in { -3.75, -1.25, 1.25, 3.75 } do
+		slot(model, i, CFrame.new(x, barY - 1.66, 0) * CFrame.Angles(0, math.pi / 2, 0), 1.66)
+	end
+	hidden(model, "BrowsePoint", Vector3.one, CFrame.new(0, bottom + 0.5, -3.4))
+end
+
+-- เคาน์เตอร์พาเลทซ้อน + ไม้อัด + กล่องเก็บเงิน
+--   ตัวเคาน์เตอร์อยู่ค่อนไปด้านหลัง (+Z) ด้านหน้า (-Z) เป็นพื้นที่ลูกค้าต่อคิว
+--   Register = ปุ่มคิดเงิน, CheckoutSpot1 = หน้าเคาน์เตอร์, CheckoutSpot2 = ต่อคิว, CashierSpot = ที่ยืนแคชเชียร์
+function builders.PalletCounter(model: Model, size: Vector3)
+	local bottom = -size.Y / 2
+	local z = 1.5
+	part(model, "PalletLow", Vector3.new(6, 1, 4), CFrame.new(0, bottom + 0.5, z), C.Pallet, M.Planks)
+	part(model, "PalletHigh", Vector3.new(6, 1, 4), CFrame.new(0, bottom + 1.5, z) * CFrame.Angles(0, rad(4), 0), C.Pallet, M.Planks)
+	part(model, "CounterTop", Vector3.new(6.5, 0.2, 4.5), CFrame.new(0, bottom + 2.1, z) * CFrame.Angles(0, rad(2), 0), C.Plywood, M.Wood)
+	part(model, "CashBox", Vector3.new(1.5, 0.8, 1), CFrame.new(1, bottom + 2.6, z) * CFrame.Angles(0, rad(-10), 0), C.CashBox, M.Rust)
+	hidden(model, "Register", Vector3.new(1.6, 1, 1.2), CFrame.new(0, bottom + 2.7, z))
+	hidden(model, "CheckoutSpot1", Vector3.one, CFrame.new(0, bottom + 0.5, z - 3.6))
+	hidden(model, "CheckoutSpot2", Vector3.one, CFrame.new(0, bottom + 0.5, z - 6.8))
+	hidden(model, "CashierSpot", Vector3.one, CFrame.new(0, bottom + 0.5, z + 4))
+end
 
 -- ราวเหล็กล้อเลื่อน: ราวยาวตามแกน X เสื้อแขวนตั้งฉากกับราว
 function builders.ClothesRack(model: Model, size: Vector3)
@@ -81,7 +414,7 @@ function builders.ClothesRack(model: Model, size: Vector3)
 	part(model, "LowBar", Vector3.new(6.1, 0.15, 0.15), CFrame.new(0, bottom + 1, 0), C.Chrome, M.Metal)
 	for i, x in { -2.25, -0.75, 0.75, 2.25 } do
 		-- หมุน 90° ให้ตัวเสื้อตั้งฉากกับราว (ด้านลายหันไปทาง -X ตามแนวราว)
-		slot(model, i, CFrame.new(x, 3 - 0.11 - 1.55, 0) * CFrame.Angles(0, math.pi / 2, 0))
+		slot(model, i, CFrame.new(x, 3 - 0.11 - 1.55, 0) * CFrame.Angles(0, math.pi / 2, 0), 1.66)
 	end
 	hidden(model, "BrowsePoint", Vector3.one, CFrame.new(0, bottom + 0.5, -3.4))
 end
@@ -108,7 +441,7 @@ function builders.DisplayCase(model: Model, size: Vector3)
 	light.Angle = 70
 	light.Parent = strip
 	part(model, "Rod", Vector3.new(0.1, 0.9, 0.1), CFrame.new(0, size.Y / 2 - 1.05, 0), C.Gold, M.Metal, false)
-	slot(model, 1, CFrame.new(0, 0.35, 0))
+	slot(model, 1, CFrame.new(0, 0.35, 0), size.Y / 2 - 1.5 - 0.35)
 	hidden(model, "BrowsePoint", Vector3.one, CFrame.new(0, bottom + 0.5, -3.2))
 end
 
@@ -122,13 +455,50 @@ function builders.WallFrame(model: Model, size: Vector3)
 	part(model, "BorderRight", Vector3.new(0.25, h - 0.5, d), CFrame.new(w / 2 - 0.125, 0, 0), C.Gold, M.Metal)
 	local glass = part(model, "Glass", Vector3.new(w - 0.5, h - 0.5, 0.05), CFrame.new(0, 0, -d / 2 + 0.05), C.Glass, M.Glass, false)
 	glass.Transparency = 0.85
-	slot(model, 1, CFrame.new(0, -0.12, 0.05))
+	slot(model, 1, CFrame.new(0, -0.12, 0.05), nil, Vector2.new(w - 0.7, h - 0.7))
 	hidden(model, "BrowsePoint", Vector3.one, CFrame.new(0, 0, -4.2))
 end
 
 ---------------------------------------------------------------------
 
+-- โมเดลที่แต่งใน Studio (ReplicatedStorage.FurnitureModels.<Id>) ถ้ามี
+local function fromStudioModel(def): Model?
+	local folder = ReplicatedStorage:FindFirstChild("FurnitureModels")
+	local source = folder and folder:FindFirstChild(def.Id)
+	if not (source and source:IsA("Model")) then
+		return nil
+	end
+	local sourceHitbox = source:FindFirstChild("Hitbox")
+	if not (sourceHitbox and sourceHitbox:IsA("BasePart")) then
+		warn("[FurnitureBuilder] FurnitureModels." .. def.Id .. " ต้องมี Part ชื่อ Hitbox -> ใช้แบบจากโค้ดแทน")
+		return nil
+	end
+	local model = source:Clone()
+	model.Name = def.Id
+	local hitbox = model:FindFirstChild("Hitbox") :: BasePart
+	hitbox.Transparency = 1
+	hitbox.CanCollide = false
+	hitbox.CanTouch = false
+	hitbox.CanQuery = true
+	model.PrimaryPart = hitbox
+	for _, p in model:GetDescendants() do
+		if p:IsA("BasePart") then
+			p.Anchored = true
+			p.CanTouch = false
+		end
+	end
+	model:PivotTo(CFrame.new()) -- กลาง Hitbox อยู่ที่ (0,0,0) เหมือนแบบจากโค้ด
+	return model
+end
+
 function FurnitureBuilder.Build(def): Model
+	local studioModel = fromStudioModel(def)
+	if studioModel then
+		studioModel:SetAttribute("FurnitureType", def.Id)
+		studioModel:SetAttribute("PriceBonus", def.PriceBonus)
+		return studioModel
+	end
+
 	local model = Instance.new("Model")
 	model.Name = def.Id
 

@@ -27,6 +27,62 @@ Theme.Fonts = {
 	Body = Enum.Font.GothamMedium,
 }
 
+---------------------------------------------------------------------
+-- ขนาดจอ: ย่อ UI ตามจอเล็ก/หน้าต่าง Studio ที่ย่อ
+---------------------------------------------------------------------
+
+Theme.TopInset = 58 -- แถบปุ่ม Roblox ด้านบน (ScreenGui ไม่ IgnoreGuiInset)
+
+function Theme.GetViewport(): Vector2
+	local camera = workspace.CurrentCamera
+	local size = if camera then camera.ViewportSize else Vector2.new(1280, 720)
+	return Vector2.new(size.X, math.max(size.Y - Theme.TopInset, 200))
+end
+
+-- สเกลกลางสำหรับ HUD/แถบต่างๆ: ออกแบบไว้ที่จอ 1400x800
+function Theme.BaseScale(viewport: Vector2?): number
+	local v = viewport or Theme.GetViewport()
+	return math.clamp(math.min(v.X / 1400, v.Y / 760), 0.5, 1)
+end
+
+-- เรียก callback(viewport) ทันที และทุกครั้งที่ขนาดจอเปลี่ยน
+local viewportListeners: { (Vector2) -> () } = {}
+local viewportConnection: RBXScriptConnection? = nil
+local function fireViewport()
+	local v = Theme.GetViewport()
+	for _, callback in viewportListeners do
+		task.spawn(callback, v)
+	end
+end
+local function bindCamera()
+	if viewportConnection then
+		viewportConnection:Disconnect()
+		viewportConnection = nil
+	end
+	local camera = workspace.CurrentCamera
+	if camera then
+		viewportConnection = camera:GetPropertyChangedSignal("ViewportSize"):Connect(fireViewport)
+	end
+	fireViewport()
+end
+workspace:GetPropertyChangedSignal("CurrentCamera"):Connect(bindCamera)
+bindCamera()
+
+function Theme.OnViewportChanged(callback: (Vector2) -> ())
+	table.insert(viewportListeners, callback)
+	callback(Theme.GetViewport())
+end
+
+-- ใส่ UIScale ให้ object แล้วอัปเดตตามจอ: getScale(viewport) -> number
+function Theme.AutoScale(object: GuiObject, getScale: ((Vector2) -> number)?): UIScale
+	local scale = Instance.new("UIScale")
+	scale.Parent = object
+	Theme.OnViewportChanged(function(v)
+		scale.Scale = if getScale then getScale(v) else Theme.BaseScale(v)
+	end)
+	return scale
+end
+
 local QUICK = TweenInfo.new(0.12, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
 local POP = TweenInfo.new(0.22, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
 
@@ -82,6 +138,30 @@ function Theme.Text(parent: Instance, props: { [string]: any }): TextLabel
 	end
 	l.Parent = parent
 	return l
+end
+
+-- ไอคอน: ใช้รูปถ้าอัปโหลดแล้ว (Id > 0) ไม่งั้นใช้อิโมจิ
+function Theme.Icon(parent: Instance, icon: { Id: number, Emoji: string }, size: UDim2, position: UDim2?): GuiObject
+	local object: GuiObject
+	if icon.Id > 0 then
+		local image = Instance.new("ImageLabel")
+		image.BackgroundTransparency = 1
+		image.ScaleType = Enum.ScaleType.Fit
+		image.Image = "rbxassetid://" .. icon.Id
+		object = image
+	else
+		local label = Instance.new("TextLabel")
+		label.BackgroundTransparency = 1
+		label.TextScaled = true
+		label.Font = Theme.Fonts.Bold
+		label.Text = icon.Emoji
+		object = label
+	end
+	object.Name = "Icon"
+	object.Size = size
+	object.Position = position or UDim2.new()
+	object.Parent = parent
+	return object
 end
 
 function Theme.FormatMoney(amount: number): string
@@ -191,25 +271,34 @@ export type Window = {
 }
 
 local currentWindow = nil
+-- ยิงทุกครั้งที่มีหน้าต่างเปิด (เช่น ให้โหมดตกแต่งปิดตัวเอง ไม่ให้ซ้อนกัน)
+local windowOpenedEvent = Instance.new("BindableEvent")
+Theme.WindowOpened = windowOpenedEvent.Event
 
 function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 	local frame = Instance.new("Frame")
 	frame.Name = options.Name or "Window"
 	frame.AnchorPoint = Vector2.new(0.5, 0.5)
-	frame.Position = UDim2.fromScale(0.5, 0.52)
-	frame.Size = options.Size or UDim2.fromScale(0.62, 0.7)
+	frame.Position = UDim2.fromScale(0.5, 0.5)
+	-- ขนาดออกแบบคงที่ แล้วย่อทั้งหน้าต่างด้วย UIScale ให้พอดีจอ (เนื้อหาข้างในไม่เบียด/ไม่ล้น)
+	local design: Vector2 = options.DesignSize or options.MaxSize or Vector2.new(880, 600)
+	frame.Size = UDim2.fromOffset(design.X, design.Y)
 	frame.BackgroundColor3 = Theme.Colors.Panel
 	frame.Visible = false
 	frame.Parent = screenGui
 	Theme.Corner(frame, 16)
 	Theme.Stroke(frame, Theme.Colors.Stroke, 2)
 	Theme.Gradient(frame, Color3.fromRGB(255, 255, 255), Color3.fromRGB(205, 200, 195))
-	local constraint = Instance.new("UISizeConstraint")
-	constraint.MinSize = options.MinSize or Vector2.new(460, 320)
-	constraint.MaxSize = options.MaxSize or Vector2.new(900, 620)
-	constraint.Parent = frame
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
+	local fit = 1
+	local popping = false
+	Theme.OnViewportChanged(function(v)
+		fit = math.min(1, v.X * 0.92 / design.X, v.Y * 0.9 / design.Y)
+		if not popping then
+			scale.Scale = fit
+		end
+	end)
 
 	-- หัวหน้าต่าง
 	local header = Instance.new("Frame")
@@ -308,9 +397,16 @@ function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 		local wasOpen = frame.Visible
 		frame.Visible = true
 		if not wasOpen then
-			scale.Scale = 0.9
-			TweenService:Create(scale, POP, { Scale = 1 }):Play()
+			popping = true
+			scale.Scale = fit * 0.9
+			local tween = TweenService:Create(scale, POP, { Scale = fit })
+			tween.Completed:Once(function()
+				popping = false
+				scale.Scale = fit
+			end)
+			tween:Play()
 			openedEvent:Fire()
+			windowOpenedEvent:Fire(window)
 		end
 	end
 

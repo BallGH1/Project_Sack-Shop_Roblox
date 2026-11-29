@@ -25,6 +25,10 @@ function InventoryService:GetShirtCount(player: Player): number
 	for _ in data.Shirts do
 		count += 1
 	end
+	-- เสื้อที่อยู่ในเครื่องซักผ้าก็ยังนับว่าเป็นของในคลัง (ซักเสร็จจะกลับมา)
+	for _, job in data.Washing or {} do
+		count += #job.Shirts
+	end
 	return count
 end
 
@@ -70,9 +74,18 @@ function InventoryService:Start()
 			return nil -- ขอถี่เกินไป
 		end
 		lastRequest[player] = now
+		-- Collection = แบบเสื้อทุกแบบที่เคยได้ (ใช้ในอัลบั้มสะสม ขายไปแล้วก็ยังนับ)
+		local data = DataService:GetData(player)
+		local collection = {}
+		if data then
+			for templateId in data.Collection do
+				table.insert(collection, templateId)
+			end
+		end
 		return {
 			Shirts = self:GetPublicInventory(player),
 			Capacity = self:GetCapacity(player),
+			Collection = collection,
 		}
 	end
 

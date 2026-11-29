@@ -1,8 +1,9 @@
 -- PlacementRules: กติกาการวางของตกแต่ง ใช้ร่วมกันทั้ง client (เงาสีเขียว/แดง) และ server (ตัดสินจริง)
 --
 -- ร้านแต่ละล็อตต้องมี (ShopBuilder สร้างให้ใน Fixtures):
---   BuildArea                       กล่องแบนครอบพื้นในร้าน (ผิวล่าง = พื้น)
---   WallBack / WallLeft / WallRight แผ่นบางแปะผนังด้านใน: -Z ของ part หันเข้าในร้าน, +Z แนบผนัง
+--   BuildArea                                  กล่องแบนครอบพื้นในร้าน (ผิวล่าง = พื้น)
+--   BuildWallBack / BuildWallLeft / BuildWallRight แผ่นบางแปะผนังด้านใน: -Z ของ part หันเข้าในร้าน, +Z แนบผนัง
+--   (ค้นหาเฉพาะในโฟลเดอร์ Fixtures เท่านั้น — ผนังจริงของร้านอยู่ใน Building และอาจชื่อคล้ายกัน)
 --   NoBuild*                        พื้นที่ห้ามวางของบนพื้น (ทางเข้า, โซนเปิดกระสอบ, คิวจ่ายเงิน ฯลฯ)
 --
 -- ตำแหน่งที่ส่งไป server ไม่ใช่ CFrame แต่เป็นค่าบนพื้นผิว (ให้ server คำนวณ CFrame เอง กันโกง):
@@ -12,23 +13,35 @@
 local PlacementRules = {}
 
 PlacementRules.Grid = 0.5
-PlacementRules.WallNames = { "WallBack", "WallLeft", "WallRight" }
+PlacementRules.WallNames = { "BuildWallBack", "BuildWallLeft", "BuildWallRight" }
+-- ชื่อเก่าที่เคยบันทึกไว้ในข้อมูลผู้เล่น (ก่อนแก้บั๊กชื่อชนกับผนังจริง)
+local LEGACY_WALL_NAMES = { WallBack = "BuildWallBack", WallLeft = "BuildWallLeft", WallRight = "BuildWallRight" }
 
 local function snap(value: number): number
 	return math.round(value / PlacementRules.Grid) * PlacementRules.Grid
 end
 PlacementRules.Snap = snap
 
+local function getFixtures(plot: Instance): Instance?
+	return plot:FindFirstChild("Fixtures")
+end
+
 function PlacementRules.GetBuildArea(plot: Instance): BasePart?
-	local area = plot:FindFirstChild("BuildArea", true)
+	local fixtures = getFixtures(plot)
+	local area = fixtures and fixtures:FindFirstChild("BuildArea")
 	return if area and area:IsA("BasePart") then area else nil
 end
 
 function PlacementRules.GetWall(plot: Instance, name: any): BasePart?
-	if type(name) ~= "string" or not table.find(PlacementRules.WallNames, name) then
+	if type(name) ~= "string" then
 		return nil
 	end
-	local wall = plot:FindFirstChild(name, true)
+	name = LEGACY_WALL_NAMES[name] or name
+	if not table.find(PlacementRules.WallNames, name) then
+		return nil
+	end
+	local fixtures = getFixtures(plot)
+	local wall = fixtures and fixtures:FindFirstChild(name)
 	return if wall and wall:IsA("BasePart") then wall else nil
 end
 
@@ -91,11 +104,15 @@ function PlacementRules.Sanitize(def, payload: any)
 	if not (PlacementRules.GetWallName(payload.Wall) and isFinite(payload.U) and isFinite(payload.V)) then
 		return nil
 	end
-	return { Type = def.Id, Wall = payload.Wall, U = snap(payload.U), V = snap(payload.V) }
+	return { Type = def.Id, Wall = PlacementRules.GetWallName(payload.Wall), U = snap(payload.U), V = snap(payload.V) }
 end
 
 function PlacementRules.GetWallName(name: any): string?
-	return if type(name) == "string" and table.find(PlacementRules.WallNames, name) then name else nil
+	if type(name) ~= "string" then
+		return nil
+	end
+	name = LEGACY_WALL_NAMES[name] or name
+	return if table.find(PlacementRules.WallNames, name) then name else nil
 end
 
 -- ตรวจว่าวางได้ไหม: ต้องอยู่ในพื้นที่ร้าน/บนผนัง และไม่ทับของอื่น
@@ -126,6 +143,15 @@ function PlacementRules.Validate(plot: Instance, def, cframe: CFrame, ignore: In
 					return false, "เลยขอบผนัง"
 				end
 			end
+		end
+		-- กันพลาดทุกกรณี: ตัวกรอบต้องอยู่เหนือพื้นที่ในร้าน (ด้านในผนัง) เท่านั้น
+		local area = PlacementRules.GetBuildArea(plot)
+		if not area then
+			return false, "ร้านนี้วางของไม่ได้"
+		end
+		local center = area.CFrame:PointToObjectSpace(cframe.Position)
+		if math.abs(center.X) > area.Size.X / 2 + 0.6 or math.abs(center.Z) > area.Size.Z / 2 + 0.6 then
+			return false, "ต้องติดผนังด้านในร้าน"
 		end
 	end
 

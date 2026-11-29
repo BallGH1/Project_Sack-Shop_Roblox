@@ -51,6 +51,27 @@ local function addRainbow(stroke: UIStroke, card: Frame)
 	end)
 end
 
+-- รูปที่ใช้แสดงเสื้อแบบนี้ คืน (imageId, ต้องตัดครึ่งซ้ายไหม)
+function ShirtCard.GetImage(template): (number, boolean)
+	if not template then
+		return 0, false
+	end
+	if (template.TextureId or 0) > 0 then
+		return template.TextureId, true -- รูป 1024x512: ครึ่งซ้ายคือด้านหน้า
+	elseif (template.ShirtImageId or 0) > 0 then
+		return template.ShirtImageId, false
+	elseif (template.GraphicId or 0) > 0 then
+		return template.GraphicId, false
+	end
+	return 0, false
+end
+
+-- แสดงเฉพาะครึ่งซ้าย (ด้านหน้า) ของรูปเสื้อ 1024x512
+function ShirtCard.CropFront(image: ImageLabel)
+	image.ImageRectOffset = Vector2.new(0, 0)
+	image.ImageRectSize = Vector2.new(512, 512)
+end
+
 -- shirt = ข้อมูลแบบ public จาก server
 function ShirtCard.Create(shirt): Frame
 	local rarity = Rarities.ByName[shirt.Rarity] or Rarities.List[1]
@@ -96,14 +117,11 @@ function ShirtCard.Create(shirt): Frame
 	local iconCorner = Instance.new("UICorner")
 	iconCorner.CornerRadius = UDim.new(0, 8)
 	iconCorner.Parent = iconBg
-	-- รูปเสื้อ: เสื้อทั้งตัว (ShirtImageId) > ลายหน้าอก (GraphicId) > อิโมจิ
+	-- รูปเสื้อ: รูปทรงใหม่ (TextureId ครึ่งซ้าย) > เสื้อทั้งตัว (ShirtImageId) > ลายหน้าอก (GraphicId) > อิโมจิ
 	local template = ShirtTemplates.Get(shirt.TemplateId)
-	local imageId = if template and (template.ShirtImageId or 0) > 0
-		then template.ShirtImageId
-		elseif template and (template.GraphicId or 0) > 0 then template.GraphicId
-		else 0
+	local imageId, cropHalf = ShirtCard.GetImage(template)
 	if imageId > 0 then
-		if template.ShirtImageId and template.ShirtImageId > 0 then
+		if cropHalf or (template.ShirtImageId and template.ShirtImageId > 0) then
 			-- เสื้อทั้งตัว: ขยายกรอบรูปให้ใหญ่ขึ้นนิด
 			iconBg.Position = UDim2.fromScale(0.06, 0.12)
 			iconBg.Size = UDim2.fromScale(0.88, 0.37)
@@ -114,9 +132,54 @@ function ShirtCard.Create(shirt): Frame
 		image.BackgroundTransparency = 1
 		image.ScaleType = Enum.ScaleType.Fit
 		image.Image = "rbxassetid://" .. imageId
+		if cropHalf then
+			ShirtCard.CropFront(image)
+		end
 		image.Parent = iconBg
 	else
 		label(iconBg, "Icon", UDim2.fromScale(0, 0.05), UDim2.fromScale(1, 0.9), "👕", Color3.new(1, 1, 1))
+	end
+
+	-- คราบเปื้อนบนรูปเสื้อ (ตำแหน่งเดียวกับบนราว)
+	if table.find(shirt.Defects or {}, "stain") then
+		for index, spot in ShirtRules.StainSpots(shirt.Id) do
+			local blot = Instance.new("Frame")
+			blot.Name = "Stain" .. index
+			blot.AnchorPoint = Vector2.new(0.5, 0.5)
+			blot.Position = UDim2.fromScale(0.5 + spot.X * 0.6, 0.5 - spot.Y * 0.8)
+			blot.Size = UDim2.fromScale(spot.Size * 0.6, spot.Size * 0.9)
+			blot.BackgroundColor3 = spot.Color
+			blot.BackgroundTransparency = 0.3
+			blot.BorderSizePixel = 0
+			blot.ZIndex = 2
+			blot.Parent = iconBg
+			local round = Instance.new("UICorner")
+			round.CornerRadius = UDim.new(0.5, 0)
+			round.Parent = blot
+		end
+	end
+
+	-- รอยขาดบนรูปเสื้อ (ตำแหน่ง/ขนาดเดียวกับบนราว)
+	if table.find(shirt.Defects or {}, "hole") then
+		local spot = ShirtRules.HoleSpot(shirt.Id)
+		local level = ShirtRules.DamageLevel(shirt.Condition)
+		local width = ({ 0.16, 0.24, 0.32 })[level] * 0.6
+		for index, part in { { 1.2, 0.16, Color3.fromRGB(240, 232, 215), 0.2 }, { 1, 0.1, Color3.fromRGB(22, 18, 16), 0 } } do
+			local tear = Instance.new("Frame")
+			tear.Name = "Hole" .. index
+			tear.AnchorPoint = Vector2.new(0.5, 0.5)
+			tear.Position = UDim2.fromScale(0.5 + spot.X * 0.6, 0.5 - spot.Y * 0.8)
+			tear.Size = UDim2.fromScale(width * part[1], part[2] * part[1])
+			tear.Rotation = -spot.Angle
+			tear.BackgroundColor3 = part[3]
+			tear.BackgroundTransparency = part[4]
+			tear.BorderSizePixel = 0
+			tear.ZIndex = 2 + index
+			tear.Parent = iconBg
+			local round = Instance.new("UICorner")
+			round.CornerRadius = UDim.new(0.5, 0)
+			round.Parent = tear
+		end
 	end
 
 	label(card, "Name", UDim2.fromScale(0.05, 0.5), UDim2.fromScale(0.9, 0.13), shirt.DisplayName, Color3.new(1, 1, 1), true)

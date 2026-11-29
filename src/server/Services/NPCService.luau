@@ -14,7 +14,9 @@
 --   → เจ้าของร้านกด "คิดเงิน" (อนาคต: พนักงานแคชเชียร์กดให้) → ได้เงิน
 --   → ถ้ารอนานเกิน CheckoutPatience ลูกค้าวางเสื้อคืนราวแล้วเดินออก
 -- NPC มาเฉพาะร้านที่มีเจ้าของ + มีเสื้อแขวนอยู่
--- แต่ละร้านต้องมีจุด Fixtures: NpcSpawn, NpcEntrance, NpcBrowse, NpcAisle, CheckoutSpot1/2, Register
+-- แต่ละร้านต้องมีจุด Fixtures: NpcSpawn, NpcEntrance, NpcAisle
+-- เคาน์เตอร์เป็นของตกแต่ง (Furniture Role = "Counter") ย้าย/เก็บได้ ในโมเดลมี Register, CheckoutSpot1/2
+--   ร้านที่ไม่มีเคาน์เตอร์: ลูกค้าเดินดูได้ แต่ไม่หยิบเสื้อ (ไม่มีที่จ่ายเงิน)
 
 local Players = game:GetService("Players")
 local PathfindingService = game:GetService("PathfindingService")
@@ -254,6 +256,55 @@ type QueueEntry = {
 local queues: { [Player]: { QueueEntry } } = {}
 local registerPrompts: { [Model]: ProximityPrompt } = {}
 
+-- เคาน์เตอร์ของร้าน (ของตกแต่งที่มี Register อยู่ข้างใน)
+local function getCounter(plot: Model): Model?
+	local folder = plot:FindFirstChild("Furniture")
+	if not folder then
+		return nil
+	end
+	for _, model in folder:GetChildren() do
+		if model:IsA("Model") and model:FindFirstChild("Register") then
+			return model
+		end
+	end
+	return nil
+end
+
+local function counterPart(counter: Model?, name: string): BasePart?
+	local part = counter and counter:FindFirstChild(name)
+	return if part and part:IsA("BasePart") then part else nil
+end
+
+-- ปุ่ม "คิดเงิน" อยู่ที่ Register ของเคาน์เตอร์ (สร้างใหม่ถ้าเคาน์เตอร์ถูกเก็บ/ซื้อใหม่)
+local function getRegisterPrompt(plot: Model): ProximityPrompt?
+	local register = counterPart(getCounter(plot), "Register")
+	if not register then
+		return nil
+	end
+	local prompt = registerPrompts[plot]
+	if prompt and prompt.Parent == register then
+		return prompt
+	end
+	if prompt then
+		prompt:Destroy()
+	end
+	prompt = Instance.new("ProximityPrompt")
+	prompt.ObjectText = "เครื่องคิดเงิน"
+	prompt.ActionText = "คิดเงิน"
+	prompt.HoldDuration = 0.3
+	prompt.MaxActivationDistance = 9
+	prompt.RequiresLineOfSight = false
+	prompt.Enabled = false
+	prompt.Parent = register
+	registerPrompts[plot] = prompt
+	prompt.Triggered:Connect(function(player)
+		if PlotService:GetOwner(plot) == player then
+			NPCService:CheckoutNext(player)
+		end
+	end)
+	return prompt
+end
+
 local function countCustomers(player: Player): number
 	local count = 0
 	for _ in customers[player] or {} do
@@ -271,7 +322,7 @@ end
 -- ปุ่ม "คิดเงิน" ที่เคาน์เตอร์: เปิดเฉพาะตอนมีลูกค้ายืนรอคนแรกในคิว
 local function updateRegister(player: Player)
 	local plot = PlotService:GetPlot(player)
-	local prompt = plot and registerPrompts[plot]
+	local prompt = plot and getRegisterPrompt(plot)
 	if not prompt then
 		return
 	end
@@ -351,9 +402,10 @@ end
 
 -- ต่อคิวที่เคาน์เตอร์ แล้วรอจนกว่าจะได้คิดเงิน หรือหมดความอดทน คืน true ถ้าจ่ายแล้ว
 local function waitForCheckout(player: Player, plot: Model, npc: Model, entry: QueueEntry, stillValid: () -> boolean): boolean
-	local spot1 = plot:FindFirstChild("CheckoutSpot1", true) :: BasePart?
-	local spot2 = plot:FindFirstChild("CheckoutSpot2", true) :: BasePart?
-	local register = plot:FindFirstChild("Register", true) :: BasePart?
+	local counter = getCounter(plot)
+	local spot1 = counterPart(counter, "CheckoutSpot1")
+	local spot2 = counterPart(counter, "CheckoutSpot2")
+	local register = counterPart(counter, "Register")
 	if not spot1 then
 		return false
 	end
@@ -408,9 +460,8 @@ end
 local function runCustomer(player: Player, plot: Model)
 	local spawnPoint = plot:FindFirstChild("NpcSpawn", true) :: BasePart?
 	local entrance = plot:FindFirstChild("NpcEntrance", true) :: BasePart?
-	local browse = plot:FindFirstChild("NpcBrowse", true) :: BasePart?
 	local aisle = plot:FindFirstChild("NpcAisle", true) :: BasePart?
-	if not (spawnPoint and entrance and browse) then
+	if not (spawnPoint and entrance) then
 		return
 	end
 
@@ -473,7 +524,10 @@ local function runCustomer(player: Player, plot: Model)
 				end
 				-- อ่านข้อมูลล่าสุด แล้วตัดสินใจ + หยิบในจังหวะเดียว (ไม่มี yield คั่น)
 				local listing = ShopService:GetListing(player, item.Key)
-				if listing and listing.ShirtId == item.ShirtId and not listing.Reserved then
+				if listing and listing.ShirtId == item.ShirtId and not listing.Reserved and not getCounter(plot) then
+					say(npc, "อยากซื้อ แต่ไม่มีที่จ่ายเงินเลย...")
+					break
+				elseif listing and listing.ShirtId == item.ShirtId and not listing.Reserved then
 					local ratio = evaluate(listing)
 					if rng:NextNumber() < buyChance(ratio) then
 						if ShopService:ReserveForNPC(player, listing.Key, listing.ShirtId) then
@@ -565,6 +619,12 @@ local function update()
 	end
 end
 
+-- มีลูกค้าต่อคิวจ่ายเงินอยู่ไหม (DecorService ใช้กันย้าย/เก็บเคาน์เตอร์ตอนมีคิว)
+function NPCService:HasQueue(player: Player): boolean
+	local queue = queues[player]
+	return queue ~= nil and #queue > 0
+end
+
 local function onPlayerRemoving(player: Player)
 	nextSpawn[player] = nil
 	queues[player] = nil
@@ -582,34 +642,18 @@ end
 ---------------------------------------------------------------------
 
 function NPCService:Init()
+	-- เผื่อ copy โฟลเดอร์นี้มาจากตอนกด Play → ทิ้งของเก่า ระบบสร้างใหม่เอง
+	local stale = workspace:FindFirstChild("NPCs")
+	if stale then
+		stale:Destroy()
+	end
 	npcFolder = Instance.new("Folder")
 	npcFolder.Name = "NPCs"
 	npcFolder.Parent = workspace
 end
 
 function NPCService:Start()
-	-- ปุ่ม "คิดเงิน" ที่เครื่องคิดเงินของทุกร้าน (เฉพาะเจ้าของร้านกดได้)
-	for _, plot in PlotService:GetAllPlots() do
-		local register = plot:FindFirstChild("Register", true)
-		if register and register:IsA("BasePart") then
-			local prompt = Instance.new("ProximityPrompt")
-			prompt.ObjectText = "เครื่องคิดเงิน"
-			prompt.ActionText = "คิดเงิน"
-			prompt.HoldDuration = 0.3
-			prompt.MaxActivationDistance = 9
-			prompt.RequiresLineOfSight = false
-			prompt.Enabled = false
-			prompt.Parent = register
-			registerPrompts[plot] = prompt
-			prompt.Triggered:Connect(function(player)
-				if PlotService:GetOwner(plot) == player then
-					self:CheckoutNext(player)
-				end
-			end)
-		else
-			warn("[NPCService] " .. plot.Name .. " ไม่มี Fixtures.Register (เครื่องคิดเงิน)")
-		end
-	end
+	-- ปุ่ม "คิดเงิน" สร้างที่เคาน์เตอร์ตอนมีลูกค้ามาต่อคิว (getRegisterPrompt) เฉพาะเจ้าของร้านกดได้
 	PlotService.PlotReleased:Connect(function(_player, plot)
 		local prompt = registerPrompts[plot]
 		if prompt then

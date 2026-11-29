@@ -20,6 +20,7 @@ local PlacementRules = require(ReplicatedStorage.Shared.Building.PlacementRules)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
 local ShopService = require(script.Parent.ShopService)
+local NPCService = require(script.Parent.NPCService)
 
 local CONFIG = GameConfig.Decor
 
@@ -55,6 +56,26 @@ local function countFurniture(data): number
 	return count
 end
 
+-- ของเริ่มต้นที่ได้ฟรี (entry.Free) ขายคืนไม่ได้เงิน กันปั๊มเงิน
+local function refundFor(def, entry): number
+	return if entry.Free then 0 else math.floor(def.Price * CONFIG.RefundRate)
+end
+
+local function hasCounter(data): boolean
+	for _, entry in data.Furniture do
+		local def = Furniture.Get(entry.Type)
+		if def and def.Role == "Counter" then
+			return true
+		end
+	end
+	return false
+end
+
+-- เคาน์เตอร์ที่มีลูกค้ายืนต่อคิวอยู่ ห้ามย้าย/เก็บ (ลูกค้าจะยืนค้างที่เดิม)
+local function counterBusy(player: Player, def): boolean
+	return def.Role == "Counter" and NPCService:HasQueue(player)
+end
+
 local function spawnFurniture(player: Player, plot: Model, id: string, entry): Model?
 	local def = Furniture.Get(entry.Type)
 	if not def then
@@ -68,6 +89,7 @@ local function spawnFurniture(player: Player, plot: Model, id: string, entry): M
 	model.Name = id
 	model:SetAttribute("FurnitureId", id)
 	model:SetAttribute("OwnerUserId", player.UserId)
+	model:SetAttribute("Refund", refundFor(def, entry)) -- ให้ปุ่ม "ขายคืน" ฝั่ง client แสดงเงินถูก
 	model:PivotTo(cframe)
 	model.Parent = getFolder(plot)
 	ShopService:SetupFurnitureSlots(player, plot, id, model, def)
@@ -82,6 +104,9 @@ local function place(player: Player, data, plot: Model, typeId: any, payload: an
 	local def = type(typeId) == "string" and Furniture.Get(typeId)
 	if not def then
 		return false, "ไม่รู้จักของชิ้นนี้"
+	end
+	if def.Role == "Counter" and hasCounter(data) then
+		return false, "ร้านมีเคาน์เตอร์ได้แค่ 1 อัน"
 	end
 	if countFurniture(data) >= CONFIG.MaxFurniture then
 		return false, ("วางของได้สูงสุด %d ชิ้น"):format(CONFIG.MaxFurniture)
@@ -118,6 +143,9 @@ local function move(player: Player, data, plot: Model, id: any, payload: any): (
 	if ShopService:IsFurnitureBusy(player, id, def.Slots) then
 		return false, "ลูกค้ากำลังถือเสื้อจากชิ้นนี้ไปจ่ายเงิน รอก่อนนะ"
 	end
+	if counterBusy(player, def) then
+		return false, "มีลูกค้ารอจ่ายเงินอยู่ คิดเงินให้เสร็จก่อนนะ"
+	end
 	local newEntry = PlacementRules.Sanitize(def, payload)
 	if not newEntry then
 		return false, "ตำแหน่งไม่ถูกต้อง"
@@ -130,6 +158,7 @@ local function move(player: Player, data, plot: Model, id: any, payload: any): (
 	if not ok then
 		return false, reason or "วางตรงนี้ไม่ได้"
 	end
+	newEntry.Free = entry.Free
 	data.Furniture[id] = newEntry
 	model:PivotTo(cframe)
 	ShopService:SetupFurnitureSlots(player, plot, id, model, def) -- วาดเสื้อตามตำแหน่งใหม่
@@ -145,19 +174,28 @@ local function remove(player: Player, data, plot: Model, id: any): (boolean, str
 	if ShopService:IsFurnitureBusy(player, id, def.Slots) then
 		return false, "ลูกค้ากำลังถือเสื้อจากชิ้นนี้ไปจ่ายเงิน รอก่อนนะ"
 	end
+	if counterBusy(player, def) then
+		return false, "มีลูกค้ารอจ่ายเงินอยู่ คิดเงินให้เสร็จก่อนนะ"
+	end
+	if data.Washing and data.Washing[id] then
+		return false, "ในเครื่องยังมีผ้าอยู่ เก็บผ้าออกก่อนนะ"
+	end
 	local returned = ShopService:ClearFurnitureSlots(player, id, def.Slots)
 	data.Furniture[id] = nil
 	local model = getFolder(plot):FindFirstChild(id)
 	if model then
 		model:Destroy()
 	end
-	local refund = math.floor(def.Price * CONFIG.RefundRate)
+	local refund = refundFor(def, entry)
 	if refund > 0 then
 		DataService:AddMoney(player, refund, "SellFurniture")
 	end
-	local message = "ขาย" .. def.DisplayName .. "คืน ได้ " .. formatMoney(refund)
+	local message = if refund > 0 then "ขาย" .. def.DisplayName .. "คืน ได้ " .. formatMoney(refund) else "เก็บ" .. def.DisplayName .. "ออกแล้ว"
 	if returned > 0 then
 		message ..= (" (เสื้อ %d ตัวกลับเข้าคลัง)"):format(returned)
+	end
+	if def.Role == "Counter" then
+		message ..= " · ไม่มีเคาน์เตอร์ ลูกค้าจะจ่ายเงินไม่ได้ ซื้อใหม่ได้ในหมวดเคาน์เตอร์"
 	end
 	return true, message
 end

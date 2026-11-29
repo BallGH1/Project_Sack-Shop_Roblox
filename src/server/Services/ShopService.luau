@@ -1,8 +1,8 @@
 -- ShopService: ช่องโชว์เสื้อขายในร้าน + ตั้งราคา + ขายให้ NPC
 --
--- "ช่อง" (slot) มี 2 แบบ อ้างอิงด้วย key แบบ string:
---   "1".."4"            ราวเหล็กเดิมของร้าน (Fixtures.RackSlots.Slot1..4)
---   "<furnitureId>:<n>"  ช่องที่ n ของของตกแต่งที่ผู้เล่นวางเอง (ราวตากผ้า / ตู้โชว์ / กรอบรูป)
+-- "ช่อง" (slot) อ้างอิงด้วย key แบบ string:
+--   "<furnitureId>:<n>"  ช่องที่ n ของของตกแต่งที่วางในร้าน (ราวท่อเหล็กเก่า / ราวตากผ้า / ตู้โชว์ / กรอบรูป)
+--   (ราวเหล็กเดิมของร้าน key "1".."4" เลิกใช้แล้ว: DataService ย้ายไปเป็น "starter-rack:<n>")
 --
 -- ข้อมูล: Data.Displayed[key] = { ShirtId, Price, ShowOnly? }  (เสื้อยังอยู่ใน Data.Shirts จนกว่าจะขายออก)
 --   ShowOnly = true → วางโชว์เฉย ๆ ไม่ขาย (ลูกค้าไม่หยิบ)
@@ -17,6 +17,8 @@ local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Rarities = require(ReplicatedStorage.Shared.Config.Rarities)
 local ShirtTemplates = require(ReplicatedStorage.Shared.Config.ShirtTemplates)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
+local GarmentShapes = require(ReplicatedStorage.Shared.Config.GarmentShapes)
+local ShirtRules = require(ReplicatedStorage.Shared.Config.ShirtRules)
 local PlacementRules = require(ReplicatedStorage.Shared.Building.PlacementRules)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
@@ -25,6 +27,7 @@ local Notify = require(script.Parent.Parent.Modules.Notify)
 
 local CONFIG = GameConfig.Shop
 local TEE_SIZE = Vector3.new(2.4, 2.86, 0.12) -- ขนาดโมเดลเสื้อ (ตรงกับ art/shirts/mesh/tee.obj)
+local HANG_GAP = 0.3 -- ระยะจากราวลงมาถึงบ่าเสื้อ (ตะขอไม้แขวน)
 
 export type Listing = {
 	Key: string,
@@ -67,16 +70,9 @@ local function isValidPrice(price: any): boolean
 	return type(price) == "number" and price == price and price % 1 == 0 and price >= 1 and price <= CONFIG.MaxPrice
 end
 
--- แยก key: คืน ("base", nil, n) หรือ ("furniture", id, n) หรือ nil
+-- แยก key: คืน ("furniture", id, n) หรือ nil
 local function parseKey(key: any): (string?, string?, number?)
 	if type(key) ~= "string" or #key > 80 then
-		return nil
-	end
-	local n = tonumber(key)
-	if n then
-		if n % 1 == 0 and n >= 1 and n <= CONFIG.RackSlots then
-			return "base", nil, n
-		end
 		return nil
 	end
 	local id, index = key:match("^([%w%-]+):(%d+)$")
@@ -95,10 +91,7 @@ end
 local function getSlotPart(plot: Model, key: string): BasePart?
 	local kind, id, n = parseKey(key)
 	local slot
-	if kind == "base" then
-		local folder = plot:FindFirstChild("RackSlots", true)
-		slot = folder and folder:FindFirstChild("Slot" .. n)
-	elseif kind == "furniture" then
+	if kind == "furniture" then
 		local model = getFurnitureModel(plot, id :: string)
 		slot = model and model:FindFirstChild("Slot" .. n)
 	end
@@ -108,9 +101,7 @@ end
 -- key นี้ใช้ได้สำหรับผู้เล่นคนนี้ไหม (ของตกแต่งยังอยู่ และมีช่องที่ n จริง)
 local function isValidKey(player: Player, key: any): boolean
 	local kind, id, n = parseKey(key)
-	if kind == "base" then
-		return true
-	elseif kind == "furniture" then
+	if kind == "furniture" then
 		local data = DataService:GetData(player)
 		local entry = data and data.Furniture[id]
 		local def = entry and Furniture.Get(entry.Type)
@@ -129,7 +120,7 @@ local function slotLabel(player: Player, key: string): string
 			return if def.Slots > 1 then def.DisplayName .. " ช่อง " .. n else def.DisplayName
 		end
 	end
-	return "ราวเหล็ก ช่อง " .. tostring(n)
+	return "ช่อง " .. tostring(n)
 end
 
 local function slotBonus(plot: Model, key: string): number
@@ -184,11 +175,13 @@ local function makeShirtModel(slot: BasePart, shirt, price: number, showOnly: bo
 	local model = Instance.new("Model")
 	model.Name = "DisplayShirt"
 
+	-- base = จุดกลางตัวเสื้อเทียบกับช่อง (ตั้งค่าหลังรู้ขนาดเสื้อ ด้านล่าง)
+	local base = CFrame.new()
 	local function piece(name: string, size: Vector3, offset: CFrame, color: Color3): Part
 		local p = Instance.new("Part")
 		p.Name = name
 		p.Size = size
-		p.CFrame = slot.CFrame * offset
+		p.CFrame = slot.CFrame * base * offset
 		p.Color = color
 		p.Material = Enum.Material.Fabric
 		p.Anchored = true
@@ -200,10 +193,13 @@ local function makeShirtModel(slot: BasePart, shirt, price: number, showOnly: bo
 	end
 
 	-- เลือกวิธีแสดงเสื้อตามของที่อัปโหลดไว้ (ดีสุด → สำรอง)
-	--   1) โมเดลเสื้อ 3D (TeeMeshId) + รูปเสื้อทั้งตัว (ShirtImageId)
+	--   0) โมเดลตามทรง (GarmentShapes) + รูปเสื้อหน้า/หลัง (TextureId)
+	--   1) โมเดลเสื้อ 3D เดิม (TeeMeshId) + รูปเสื้อทั้งตัว (ShirtImageId)
 	--   2) รูปเสื้อทั้งตัวแปะบนแผ่นล่องหน (cut-out)
 	--   3) บล็อกสีตาม rarity + ลายหน้าอก (GraphicId)
 	local template = ShirtTemplates.Get(shirt.TemplateId)
+	local shape = template and GarmentShapes[template.Shape]
+	local textureId = if template and template.TextureId then template.TextureId else 0
 	local imageId = if template and template.ShirtImageId then template.ShirtImageId else 0
 	local graphicId = if template and template.GraphicId then template.GraphicId else 0
 	local meshId = CONFIG.TeeMeshId
@@ -212,17 +208,44 @@ local function makeShirtModel(slot: BasePart, shirt, price: number, showOnly: bo
 	local facing = CFrame.Angles(0, if CONFIG.TeeFacingFlip then 0 else math.pi, 0)
 	local body: Part
 
-	if imageId > 0 and meshId > 0 then
-		body = piece("Body", TEE_SIZE, facing, Color3.new(1, 1, 1))
+	-- ขนาดเสื้อที่เห็นจริง (โมเดล 3D ถูกขยายด้วย TeeMeshScale)
+	local useShape = shape ~= nil and shape.MeshId > 0 and textureId > 0
+	local useTeeMesh = not useShape and imageId > 0 and meshId > 0
+	local scale = if useShape or useTeeMesh then CONFIG.TeeMeshScale else 1
+	local baseSize = if useShape then shape.Size elseif imageId > 0 then TEE_SIZE else Vector3.new(3.5, 2.4, 0.3)
+	-- กรอบติดผนัง: ย่อเสื้อให้อยู่ในกรอบ
+	local fit = slot:GetAttribute("FitSize")
+	if typeof(fit) == "Vector2" then
+		scale *= math.min(1, fit.X / (baseSize.X * scale), fit.Y / (baseSize.Y * scale))
+	end
+	local shirtSize = baseSize * scale
+	-- ราว/ก้านแขวน: บ่าเสื้ออยู่ใต้ราว HANG_GAP (ระยะตะขอไม้แขวน) / ไม่มีราว: เสื้ออยู่กลางช่อง
+	local hangOffset = slot:GetAttribute("HangOffset")
+	local hanging = type(hangOffset) == "number"
+	if hanging then
+		base = CFrame.new(0, hangOffset - HANG_GAP - shirtSize.Y / 2, 0)
+	end
+
+	if useShape then
+		body = piece("Body", shirtSize, facing, Color3.new(1, 1, 1))
+		body.Material = Enum.Material.SmoothPlastic
+		local mesh = Instance.new("SpecialMesh")
+		mesh.MeshType = Enum.MeshType.FileMesh
+		mesh.MeshId = "rbxassetid://" .. shape.MeshId
+		mesh.TextureId = "rbxassetid://" .. textureId
+		mesh.Scale = Vector3.one * scale
+		mesh.Parent = body
+	elseif useTeeMesh then
+		body = piece("Body", shirtSize, facing, Color3.new(1, 1, 1))
 		body.Material = Enum.Material.SmoothPlastic
 		local mesh = Instance.new("SpecialMesh")
 		mesh.MeshType = Enum.MeshType.FileMesh
 		mesh.MeshId = "rbxassetid://" .. meshId
 		mesh.TextureId = "rbxassetid://" .. imageId
-		mesh.Scale = Vector3.one * CONFIG.TeeMeshScale
+		mesh.Scale = Vector3.one * scale
 		mesh.Parent = body
 	elseif imageId > 0 then
-		body = piece("Body", Vector3.new(TEE_SIZE.X, TEE_SIZE.Y, 0.05), facing, cloth)
+		body = piece("Body", Vector3.new(shirtSize.X, shirtSize.Y, 0.05), facing, cloth)
 		body.Transparency = 1
 		for _, face in { Enum.NormalId.Front, Enum.NormalId.Back } do
 			local decal = Instance.new("Decal")
@@ -243,13 +266,43 @@ local function makeShirtModel(slot: BasePart, shirt, price: number, showOnly: bo
 			decal.Parent = body
 		end
 	end
-	piece("Hanger", Vector3.new(0.15, 0.35, 0.15), CFrame.new(0, TEE_SIZE.Y / 2 + 0.12, 0), Color3.fromRGB(60, 60, 60))
+	if hanging then
+		-- ตะขอไม้แขวน: จากคอเสื้อขึ้นไปเกี่ยวราว
+		piece("Hanger", Vector3.new(0.08, HANG_GAP + 0.15, 0.08), CFrame.new(0, shirtSize.Y / 2 + HANG_GAP / 2 - 0.05, 0), Color3.fromRGB(60, 60, 60))
+	end
+
+	-- คราบเปื้อนด้านหน้าเสื้อ (ด้านลาย = -Z ของช่อง) หายไปเองหลังซัก
+	if table.find(shirt.Defects or {}, "stain") then
+		local front = body.Size.Z / 2 + 0.03
+		for _, spot in ShirtRules.StainSpots(shirt.Id) do
+			local diameter = spot.Size * body.Size.X
+			local stain = piece("Stain", Vector3.new(0.02, diameter, diameter * 0.8), CFrame.new(spot.X * body.Size.X, spot.Y * body.Size.Y, -front) * CFrame.Angles(0, math.pi / 2, 0), spot.Color)
+			stain.Shape = Enum.PartType.Cylinder
+			stain.Material = Enum.Material.SmoothPlastic
+			stain.Transparency = 0.25
+			stain.CastShadow = false
+		end
+	end
+	-- รอยขาดด้านหน้าเสื้อ (ขนาดตามความเสียหาย) หายไปหลังซ่อมที่ร้านเย็บผ้า
+	if table.find(shirt.Defects or {}, "hole") then
+		local front = body.Size.Z / 2 + 0.04
+		local spot = ShirtRules.HoleSpot(shirt.Id)
+		local level = ShirtRules.DamageLevel(shirt.Condition)
+		local width = body.Size.X * ({ 0.16, 0.24, 0.32 })[level]
+		local at = CFrame.new(spot.X * body.Size.X, spot.Y * body.Size.Y, -front) * CFrame.Angles(0, 0, math.rad(spot.Angle))
+		local fray = piece("HoleFray", Vector3.new(width * 1.15, width * 0.42, 0.02), at, cloth:Lerp(Color3.new(1, 1, 1), 0.5))
+		fray.Material = Enum.Material.Fabric
+		fray.CastShadow = false
+		local hole = piece("Hole", Vector3.new(width, width * 0.24, 0.02), at * CFrame.new(0, 0, -0.012), Color3.fromRGB(22, 18, 16))
+		hole.Material = Enum.Material.SmoothPlastic
+		hole.CastShadow = false
+	end
 	model.PrimaryPart = body
 
 	local billboard = Instance.new("BillboardGui")
 	billboard.Name = "PriceTag"
 	billboard.Size = UDim2.fromOffset(140, 44)
-	billboard.StudsOffset = Vector3.new(0, 2.2, 0)
+	billboard.StudsOffset = Vector3.new(0, shirtSize.Y / 2 + (if hanging then HANG_GAP + 1.2 else 0.8), 0) -- ป้ายราคาอยู่เหนือราว
 	billboard.MaxDistance = 40
 	billboard.LightInfluence = 0
 	billboard.Parent = body
@@ -466,14 +519,7 @@ function ShopService:GetBrowseInfo(player: Player, key: string): BrowseInfo?
 	if not plot or not slot then
 		return nil
 	end
-	local kind, id = parseKey(key)
-	if kind == "base" then
-		local browse = plot:FindFirstChild("NpcBrowse", true)
-		if browse and browse:IsA("BasePart") then
-			return { StopId = "base", Point = browse.Position, LookAt = slot.Position }
-		end
-		return nil
-	end
+	local _, id = parseKey(key)
 	local model = getFurnitureModel(plot, id :: string)
 	local point = model and model:FindFirstChild("BrowsePoint")
 	local area = PlacementRules.GetBuildArea(plot)
@@ -594,13 +640,8 @@ function ShopService:RestoreDisplay(player: Player)
 			data.Displayed[key] = nil
 		end
 	end
-	for index = 1, CONFIG.RackSlots do
-		renderSlot(player, tostring(index))
-	end
 	for key in data.Displayed do
-		if not tonumber(key) then
-			renderSlot(player, key)
-		end
+		renderSlot(player, key)
 	end
 end
 
@@ -613,9 +654,6 @@ local function onPlotReleased(player: Player, plot: Model)
 		for key in visuals[player] do
 			removeVisual(player, key)
 		end
-	end
-	for index = 1, CONFIG.RackSlots do
-		updatePrompt(plot, tostring(index), false)
 	end
 	visuals[player] = nil
 	lastAction[player] = nil
@@ -631,22 +669,6 @@ function ShopService:Init()
 end
 
 function ShopService:Start()
-	-- ใส่ ProximityPrompt ให้ราวเหล็กเดิมของทุกล็อต
-	for _, plot in PlotService:GetAllPlots() do
-		local found = 0
-		for index = 1, CONFIG.RackSlots do
-			local key = tostring(index)
-			local slot = getSlotPart(plot, key)
-			if slot then
-				found += 1
-				createSlotPrompt(plot, key, slot, "ราวเหล็ก ช่อง " .. index)
-			end
-		end
-		if found < CONFIG.RackSlots then
-			warn(("[ShopService] %s มีช่องแขวน (RackSlots/Slot1..) แค่ %d จาก %d"):format(plot.Name, found, CONFIG.RackSlots))
-		end
-	end
-
 	local actionRemote = ReplicatedStorage.Remotes.DisplayAction :: RemoteFunction
 	actionRemote.OnServerInvoke = handleAction
 

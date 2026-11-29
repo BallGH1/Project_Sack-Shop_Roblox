@@ -1,6 +1,6 @@
 -- DecorController: โหมดตกแต่งร้าน (ปุ่ม "ตกแต่ง" แถบซ้าย หรือกด B)
 --
---   แถบร้านค้าด้านล่าง  : เลือกของ → เข้าโหมดวาง
+--   แผงด้านขวา         : แท็บหมวด + รายการของ (พับ/กางหมวดได้) → เลือกของ → เข้าโหมดวาง
 --   โหมดวาง           : เงาของตามเมาส์ (เขียว = วางได้ / แดง = วางไม่ได้)
 --                       คลิกซ้าย = วาง · R = หมุน (ของวางพื้น) · Q = ยกเลิก
 --   คลิกของที่วางแล้ว   : ย้าย / ขายคืน
@@ -11,10 +11,12 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
+local TweenService = game:GetService("TweenService")
 
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("Config"):WaitForChild("GameConfig"))
 local Furniture = require(Shared.Config:WaitForChild("Furniture"))
+local UIIcons = require(Shared.Config:WaitForChild("UIIcons"))
 local FurnitureBuilder = require(Shared:WaitForChild("Building"):WaitForChild("FurnitureBuilder"))
 local PlacementRules = require(Shared.Building:WaitForChild("PlacementRules"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
@@ -92,7 +94,7 @@ end
 local function updatePriceColors()
 	for id, label in priceLabels do
 		local def = Furniture.Get(id)
-		label.TextColor3 = if def and money() >= def.Price then Theme.Colors.Money else Theme.Colors.Danger
+		label.BackgroundColor3 = if def and money() >= def.Price then Theme.Colors.Success else Theme.Colors.Danger
 	end
 end
 
@@ -312,7 +314,11 @@ local function selectModel(model: Model)
 	selected = { Model = model, Id = id, Def = def, Box = box }
 
 	contextTitle.Text = def.Icon .. "  " .. def.DisplayName
-	removeButton.Text = "ขายคืน " .. Theme.FormatMoney(math.floor(def.Price * DECOR.RefundRate))
+	local refund = model:GetAttribute("Refund")
+	if typeof(refund) ~= "number" then
+		refund = math.floor(def.Price * DECOR.RefundRate)
+	end
+	removeButton.Text = if refund > 0 then "ขายคืน " .. Theme.FormatMoney(refund) else "เก็บออก (ของฟรี)"
 	Theme.SetButtonVariant(removeButton, "danger")
 	removeConfirmUntil = 0
 	contextPanel.Visible = true
@@ -373,17 +379,17 @@ end
 -- UI
 ---------------------------------------------------------------------
 
-local function makePreview(def, parent: GuiObject)
+local function makePreview(def, parent: GuiObject, size: UDim2, position: UDim2)
 	local viewport = Instance.new("ViewportFrame")
-	viewport.Size = UDim2.new(1, -12, 0, 86)
-	viewport.Position = UDim2.fromOffset(6, 6)
-	viewport.BackgroundColor3 = Theme.Colors.Backdrop
-	viewport.BackgroundTransparency = 0.3
-	viewport.Ambient = Color3.fromRGB(190, 185, 180)
-	viewport.LightColor = Color3.fromRGB(255, 240, 220)
+	viewport.Size = size
+	viewport.Position = position
+	viewport.BackgroundColor3 = Color3.fromRGB(70, 128, 214)
+	viewport.Ambient = Color3.fromRGB(200, 195, 190)
+	viewport.LightColor = Color3.fromRGB(255, 244, 228)
 	viewport.LightDirection = Vector3.new(-1, -1.5, 1)
 	viewport.Parent = parent
-	Theme.Corner(viewport, 8)
+	Theme.Corner(viewport, 10)
+	Theme.Gradient(viewport, Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 170, 210))
 
 	local model = FurnitureBuilder.Build(def)
 	model.Parent = viewport
@@ -392,118 +398,345 @@ local function makePreview(def, parent: GuiObject)
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
 	local radius = def.Size.Magnitude / 2
-	local distance = radius / math.tan(math.rad(17.5)) * 1.05
+	local distance = radius / math.tan(math.rad(17.5)) * 1.0
 	local direction = Vector3.new(0.55, 0.3, -1).Unit -- มองจากด้านหน้า (-Z) เฉียง ๆ
 	camera.CFrame = CFrame.lookAt(direction * distance, Vector3.zero)
 end
 
+local PANEL_WIDTH = 610
+local PANEL_HEIGHT = 640
+local HUD_WIDTH = 230 -- ความกว้างปุ่มด้านซ้าย (ก่อนย่อ) ห้ามแผงทับ
+local panelCollapsed = false
+local dockScale = 1
+local sections: { [string]: { Header: TextButton, Content: Frame, Arrow: TextLabel, Open: boolean } } = {}
+local categoryTabs: { [string]: UIStroke } = {}
+local currentCategory = "All"
+local collapseHandle: TextButton
+
+local function setSectionOpen(id: string, open: boolean)
+	local section = sections[id]
+	if section then
+		section.Open = open
+		section.Content.Visible = open
+		section.Arrow.Text = if open then "▼" else "▶"
+	end
+end
+
+local function selectCategory(id: string)
+	currentCategory = id
+	for tabId, stroke in categoryTabs do
+		stroke.Color = if tabId == id then Color3.new(1, 1, 1) else Color3.fromRGB(42, 29, 20)
+		stroke.Thickness = if tabId == id then 4 else 3
+	end
+	for sectionId, section in sections do
+		local visible = id == "All" or id == sectionId
+		section.Header.Visible = visible
+		section.Content.Visible = visible and section.Open
+	end
+end
+
+local function dockPosition(collapsed: boolean): UDim2
+	-- พับแล้วเลื่อนออกนอกจอพอดีความกว้างจริง (หลังย่อ) ให้ปุ่ม < ยังโผล่อยู่
+	return if collapsed then UDim2.new(1, PANEL_WIDTH * dockScale, 0.5, 0) else UDim2.new(1, -16, 0.5, 0)
+end
+
+local function setPanelCollapsed(collapsed: boolean)
+	panelCollapsed = collapsed
+	TweenService:Create(dock, TweenInfo.new(0.25, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
+		Position = dockPosition(collapsed),
+	}):Play()
+	collapseHandle.Text = if collapsed then "<" else ">"
+end
+
+local function makeItemCard(def, parent: Instance)
+	local card = Instance.new("TextButton")
+	card.Name = def.Id
+	card.AutoButtonColor = false
+	card.Text = ""
+	card.BackgroundColor3 = Theme.Colors.PanelLight
+	card.Parent = parent
+	Theme.Corner(card, 14)
+	Theme.Stroke(card, Theme.Colors.Stroke, 2)
+	Theme.AttachHover(card)
+
+	makePreview(def, card, UDim2.new(1, -12, 0, 118), UDim2.fromOffset(6, 6))
+
+	-- ป้ายราคา (เขียว = ซื้อได้ / แดง = เงินไม่พอ)
+	local price = Theme.Text(card, {
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 30),
+		Position = UDim2.fromOffset(12, 12),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Theme.Colors.Success,
+		Font = Theme.Fonts.Title,
+		TextSize = 18,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0.5,
+		Text = Theme.FormatMoney(def.Price),
+	})
+	price.ZIndex = 3
+	Theme.Corner(price, 15)
+	Theme.Padding(price, 0, 10)
+	Theme.Stroke(price, Color3.new(1, 1, 1), 2)
+	priceLabels[def.Id] = price
+
+	Theme.Text(card, {
+		Position = UDim2.fromOffset(10, 130),
+		Size = UDim2.new(1, -20, 0, 24),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = 17,
+		Text = def.DisplayName,
+	})
+	local badges = Instance.new("Frame")
+	badges.Position = UDim2.fromOffset(10, 158)
+	badges.Size = UDim2.new(1, -20, 0, 20)
+	badges.BackgroundTransparency = 1
+	badges.Parent = card
+	local badgeRow = Instance.new("UIListLayout")
+	badgeRow.FillDirection = Enum.FillDirection.Horizontal
+	badgeRow.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	badgeRow.Padding = UDim.new(0, 4)
+	badgeRow.SortOrder = Enum.SortOrder.LayoutOrder
+	badgeRow.Parent = badges
+	Theme.Badge(badges, if def.Surface == "Floor" then "วางพื้น" else "ติดผนัง", Color3.fromRGB(90, 110, 150)).LayoutOrder = 1
+	if def.Slots > 0 then
+		Theme.Badge(badges, def.Slots .. " ช่อง", Color3.fromRGB(110, 90, 70)).LayoutOrder = 2
+	elseif def.Role == "Counter" then
+		Theme.Badge(badges, "จ่ายเงิน", Color3.fromRGB(150, 80, 180)).LayoutOrder = 2
+	elseif def.Role == "Washer" then
+		Theme.Badge(badges, ("ซัก %d ตัว · %ds"):format(def.Capacity or 1, def.Duration or 60), Color3.fromRGB(50, 130, 180)).LayoutOrder = 2
+	end
+	if def.PriceBonus > 0 then
+		Theme.Badge(badges, ("+%d%%"):format(math.floor(def.PriceBonus * 100 + 0.5)), Color3.fromRGB(60, 140, 80)).LayoutOrder = 3
+	end
+	Theme.Text(card, {
+		Position = UDim2.fromOffset(10, 182),
+		Size = UDim2.new(1, -20, 0, 32),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextWrapped = true,
+		Font = Theme.Fonts.Body,
+		TextSize = 12,
+		TextColor3 = Theme.Colors.Muted,
+		Text = def.Description,
+	})
+
+	card.Activated:Connect(function()
+		clearSelection()
+		startPlacing(def)
+	end)
+end
+
 local function buildDock()
+	-- แผงตกแต่งด้านขวาของจอ: แท็บหมวด (ซ้าย) + รายการของแบ่งหมวด (ขวา)
 	dock = Instance.new("Frame")
-	dock.Name = "DecorDock"
-	dock.AnchorPoint = Vector2.new(0.5, 1)
-	dock.Position = UDim2.new(0.5, 0, 1, -18)
-	dock.Size = UDim2.fromOffset(#Furniture.List * 196 + 32, 262)
+	dock.Name = "DecorPanel"
+	dock.AnchorPoint = Vector2.new(1, 0.5)
+	dock.Position = UDim2.new(1, -16, 0.5, 0)
+	dock.Size = UDim2.fromOffset(PANEL_WIDTH, PANEL_HEIGHT)
 	dock.BackgroundColor3 = Theme.Colors.Panel
 	dock.Visible = false
 	dock.Parent = gui
-	Theme.Corner(dock, 16)
-	Theme.Stroke(dock, Theme.Colors.Stroke, 2)
-	Theme.Gradient(dock, Color3.fromRGB(255, 255, 255), Color3.fromRGB(205, 200, 195))
+	Theme.Corner(dock, 20)
+	Theme.Stroke(dock, Theme.Colors.Stroke, 3)
+	-- ย่อทั้งแผงให้พอดีความสูงจอ และไม่ทับปุ่มด้านซ้าย
+	Theme.AutoScale(dock, function(v)
+		local hud = HUD_WIDTH * Theme.BaseScale(v)
+		dockScale = math.clamp(math.min(1, v.Y * 0.88 / PANEL_HEIGHT, (v.X - hud - 16 - 56) / PANEL_WIDTH), 0.4, 1)
+		dock.Position = dockPosition(panelCollapsed)
+		return dockScale
+	end)
 
-	Theme.Text(dock, {
-		Position = UDim2.fromOffset(16, 10),
-		Size = UDim2.new(0.6, 0, 0, 28),
-		Font = Theme.Fonts.Title,
-		TextSize = 22,
-		TextColor3 = Theme.Colors.Accent,
-		Text = "🔨 ตกแต่งร้าน",
-	})
-	countLabel = Theme.Text(dock, {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -60, 0, 14),
-		Size = UDim2.new(0.4, 0, 0, 22),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextColor3 = Theme.Colors.Muted,
-		TextSize = 15,
-		Text = "",
-	})
-	local close = Theme.Button(dock, "X", "danger", UDim2.fromOffset(34, 34))
-	close.Font = Theme.Fonts.Title
+	-- ปุ่มพับแผงเก็บด้านข้าง
+	collapseHandle = Theme.Button(dock, ">", "secondary", UDim2.fromOffset(40, 76))
+	collapseHandle.AnchorPoint = Vector2.new(1, 0.5)
+	collapseHandle.Position = UDim2.new(0, -6, 0.5, 0)
+	collapseHandle.Font = Theme.Fonts.Title
+	collapseHandle.TextSize = 26
+	collapseHandle.Activated:Connect(function()
+		setPanelCollapsed(not panelCollapsed)
+	end)
+
+	-- แท็บหมวด
+	local sidebar = Instance.new("Frame")
+	sidebar.Position = UDim2.fromOffset(12, 12)
+	sidebar.Size = UDim2.new(0, 112, 1, -24)
+	sidebar.BackgroundTransparency = 1
+	sidebar.Parent = dock
+	local sideLayout = Instance.new("UIListLayout")
+	sideLayout.Padding = UDim.new(0, 10)
+	sideLayout.SortOrder = Enum.SortOrder.LayoutOrder
+	sideLayout.Parent = sidebar
+
+	-- แท็บสูงเท่ากันทุกอัน ให้พอดีความสูงแผงเมื่อมีหมวดเพิ่ม
+	local tabCount = #Furniture.Categories + 1
+	local tabHeight = math.min(98, math.floor((PANEL_HEIGHT - 24 - 10 * (tabCount - 1)) / tabCount))
+	local function addTab(order: number, id: string, label: string, icon, color: Color3)
+		local tab = Instance.new("TextButton")
+		tab.LayoutOrder = order
+		tab.AutoButtonColor = false
+		tab.Text = ""
+		tab.Size = UDim2.fromOffset(112, tabHeight)
+		tab.BackgroundColor3 = color
+		tab.Parent = sidebar
+		Theme.Corner(tab, 16)
+		local stroke = Theme.Stroke(tab, Color3.fromRGB(42, 29, 20), 3)
+		Theme.AttachHover(tab)
+		categoryTabs[id] = stroke
+		Theme.Icon(tab, icon, UDim2.fromOffset(58, 58), UDim2.new(0.5, -29, 0, 8))
+		Theme.Text(tab, {
+			AnchorPoint = Vector2.new(0.5, 1),
+			Position = UDim2.new(0.5, 0, 1, -6),
+			Size = UDim2.new(1, -6, 0, 22),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Font = Theme.Fonts.Title,
+			TextSize = 16,
+			TextColor3 = Color3.new(1, 1, 1),
+			TextStrokeColor3 = Color3.fromRGB(42, 29, 20),
+			TextStrokeTransparency = 0.1,
+			Text = label,
+		})
+		tab.Activated:Connect(function()
+			selectCategory(id)
+		end)
+	end
+	addTab(0, "All", "ทั้งหมด", UIIcons.Decor, Color3.fromRGB(150, 110, 80))
+	for index, category in Furniture.Categories do
+		addTab(index, category.Id, category.DisplayName, UIIcons[category.IconKey], category.Color)
+	end
+
+	-- เนื้อหาด้านขวา
+	local content = Instance.new("Frame")
+	content.Position = UDim2.fromOffset(136, 12)
+	content.Size = UDim2.new(1, -148, 1, -24)
+	content.BackgroundTransparency = 1
+	content.Parent = dock
+
+	local topBar = Instance.new("Frame")
+	topBar.Size = UDim2.new(1, 0, 0, 40)
+	topBar.BackgroundTransparency = 1
+	topBar.Parent = content
+	local expandAll = Theme.Button(topBar, "กางทั้งหมด", "secondary", UDim2.fromOffset(110, 36))
+	expandAll.TextSize = 15
+	expandAll.Activated:Connect(function()
+		for id in sections do
+			setSectionOpen(id, true)
+		end
+		selectCategory(currentCategory)
+	end)
+	local closeAll = Theme.Button(topBar, "พับทั้งหมด", "secondary", UDim2.fromOffset(110, 36))
+	closeAll.Position = UDim2.fromOffset(118, 0)
+	closeAll.TextSize = 15
+	closeAll.Activated:Connect(function()
+		for id in sections do
+			setSectionOpen(id, false)
+		end
+	end)
+	local close = Theme.Button(topBar, "X", "danger", UDim2.fromOffset(40, 40))
 	close.AnchorPoint = Vector2.new(1, 0)
-	close.Position = UDim2.new(1, -12, 0, 8)
+	close.Position = UDim2.new(1, 0, 0, -2)
+	close.Font = Theme.Fonts.Title
+	close.TextSize = 20
 	close.Activated:Connect(function()
 		setDecorMode(false)
 	end)
 
-	local row = Instance.new("Frame")
-	row.Position = UDim2.fromOffset(16, 48)
-	row.Size = UDim2.new(1, -32, 0, 178)
-	row.BackgroundTransparency = 1
-	row.Parent = dock
-	local layout = Instance.new("UIListLayout")
-	layout.FillDirection = Enum.FillDirection.Horizontal
-	layout.Padding = UDim.new(0, 12)
-	layout.SortOrder = Enum.SortOrder.LayoutOrder
-	layout.Parent = row
+	countLabel = Theme.Text(content, {
+		Position = UDim2.fromOffset(0, 46),
+		Size = UDim2.new(1, 0, 0, 20),
+		TextSize = 14,
+		Font = Theme.Fonts.Body,
+		TextColor3 = Theme.Colors.Muted,
+		Text = "",
+	})
 
-	for index, def in Furniture.List do
-		local card = Instance.new("TextButton")
-		card.Name = def.Id
-		card.LayoutOrder = index
-		card.AutoButtonColor = false
-		card.Text = ""
-		card.Size = UDim2.fromOffset(184, 178)
-		card.BackgroundColor3 = Theme.Colors.PanelLight
-		card.Parent = row
-		Theme.Corner(card, 12)
-		Theme.Stroke(card, Theme.Colors.Stroke, 1.5)
-		Theme.AttachHover(card)
-		makePreview(def, card)
+	local scrollHolder = Instance.new("Frame")
+	scrollHolder.Position = UDim2.fromOffset(0, 72)
+	scrollHolder.Size = UDim2.new(1, 0, 1, -72)
+	scrollHolder.BackgroundTransparency = 1
+	scrollHolder.Parent = content
+	local scroll = Theme.Scroll(scrollHolder)
+	local list = Instance.new("UIListLayout")
+	list.Padding = UDim.new(0, 8)
+	list.SortOrder = Enum.SortOrder.LayoutOrder
+	list.Parent = scroll
+	Theme.Padding(scroll, 2, 4)
 
-		Theme.Text(card, {
-			Position = UDim2.fromOffset(10, 96),
-			Size = UDim2.new(1, -20, 0, 22),
-			TextSize = 16,
-			Text = def.Icon .. " " .. def.DisplayName,
-		})
-		local badges = Instance.new("Frame")
-		badges.Position = UDim2.fromOffset(10, 120)
-		badges.Size = UDim2.new(1, -20, 0, 20)
-		badges.BackgroundTransparency = 1
-		badges.Parent = card
-		local badgeRow = Instance.new("UIListLayout")
-		badgeRow.FillDirection = Enum.FillDirection.Horizontal
-		badgeRow.Padding = UDim.new(0, 4)
-		badgeRow.SortOrder = Enum.SortOrder.LayoutOrder
-		badgeRow.Parent = badges
-		Theme.Badge(badges, if def.Surface == "Floor" then "วางพื้น" else "ติดผนัง", Color3.fromRGB(90, 110, 150)).LayoutOrder = 1
-		Theme.Badge(badges, def.Slots .. " ช่อง", Color3.fromRGB(110, 90, 70)).LayoutOrder = 2
-		if def.PriceBonus > 0 then
-			Theme.Badge(badges, ("+%d%% ราคา"):format(math.floor(def.PriceBonus * 100 + 0.5)), Color3.fromRGB(60, 140, 80)).LayoutOrder = 3
+	for index, category in Furniture.Categories do
+		local items = {}
+		for _, def in Furniture.List do
+			if def.Category == category.Id then
+				table.insert(items, def)
+			end
 		end
-		priceLabels[def.Id] = Theme.Text(card, {
-			Position = UDim2.fromOffset(10, 146),
-			Size = UDim2.new(1, -20, 0, 24),
-			Font = Theme.Fonts.Title,
-			TextSize = 20,
-			TextColor3 = Theme.Colors.Money,
-			Text = Theme.FormatMoney(def.Price),
-		})
 
-		card.Activated:Connect(function()
-			clearSelection()
-			startPlacing(def)
+		local header = Instance.new("TextButton")
+		header.LayoutOrder = index * 2
+		header.AutoButtonColor = false
+		header.Text = ""
+		header.Size = UDim2.new(1, -8, 0, 40)
+		header.BackgroundColor3 = Theme.Colors.PanelLighter
+		header.Parent = scroll
+		Theme.Corner(header, 10)
+		local arrow = Theme.Text(header, {
+			Position = UDim2.fromOffset(12, 0),
+			Size = UDim2.fromOffset(20, 40),
+			Font = Theme.Fonts.Title,
+			TextSize = 14,
+			TextColor3 = Theme.Colors.Accent,
+			Text = "▼",
+		})
+		Theme.Text(header, {
+			Position = UDim2.fromOffset(36, 0),
+			Size = UDim2.new(1, -100, 1, 0),
+			Font = Theme.Fonts.Title,
+			TextSize = 18,
+			Text = category.DisplayName,
+		})
+		local count = Theme.Text(header, {
+			AnchorPoint = Vector2.new(1, 0.5),
+			Position = UDim2.new(1, -10, 0.5, 0),
+			Size = UDim2.fromOffset(40, 26),
+			BackgroundTransparency = 0,
+			BackgroundColor3 = Theme.Colors.Backdrop,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			Font = Theme.Fonts.Title,
+			TextSize = 15,
+			Text = tostring(#items),
+		})
+		Theme.Corner(count, 13)
+
+		local body = Instance.new("Frame")
+		body.LayoutOrder = index * 2 + 1
+		body.Size = UDim2.new(1, -8, 0, 0)
+		body.AutomaticSize = Enum.AutomaticSize.Y
+		body.BackgroundTransparency = 1
+		body.Parent = scroll
+		local grid = Instance.new("UIGridLayout")
+		grid.CellSize = UDim2.fromOffset(204, 222)
+		grid.CellPadding = UDim2.fromOffset(10, 10)
+		grid.SortOrder = Enum.SortOrder.LayoutOrder
+		grid.Parent = body
+		for _, def in items do
+			makeItemCard(def, body)
+		end
+
+		sections[category.Id] = { Header = header, Content = body, Arrow = arrow, Open = true }
+		header.Activated:Connect(function()
+			setSectionOpen(category.Id, not sections[category.Id].Open)
 		end)
 	end
 
-	Theme.Text(dock, {
-		Position = UDim2.fromOffset(16, 232),
-		Size = UDim2.new(1, -32, 0, 20),
+	Theme.Text(scroll, {
+		LayoutOrder = 999,
+		Size = UDim2.new(1, -8, 0, 40),
+		TextWrapped = true,
 		TextSize = 13,
 		Font = Theme.Fonts.Body,
 		TextColor3 = Theme.Colors.Muted,
-		Text = "💡 คลิกของที่วางไว้แล้วในร้าน เพื่อย้ายหรือขายคืน",
+		Text = "💡 คลิกของที่วางไว้แล้วในร้าน เพื่อย้ายหรือขายคืน · กด > เพื่อเก็บแผงไว้ข้างจอ",
 	})
+
+	selectCategory("All")
 end
 
 local function buildHintBar()
@@ -515,6 +748,7 @@ local function buildHintBar()
 	hintBar.BackgroundColor3 = Theme.Colors.Panel
 	hintBar.Visible = false
 	hintBar.Parent = gui
+	Theme.AutoScale(hintBar)
 	Theme.Corner(hintBar, 14)
 	Theme.Stroke(hintBar, Theme.Colors.Stroke, 2)
 
@@ -562,11 +796,12 @@ local function buildContextPanel()
 	contextPanel = Instance.new("Frame")
 	contextPanel.Name = "FurnitureActions"
 	contextPanel.AnchorPoint = Vector2.new(0.5, 1)
-	contextPanel.Position = UDim2.new(0.5, 0, 1, -296)
+	contextPanel.Position = UDim2.new(0.5, 0, 1, -18)
 	contextPanel.Size = UDim2.fromOffset(440, 104)
 	contextPanel.BackgroundColor3 = Theme.Colors.Panel
 	contextPanel.Visible = false
 	contextPanel.Parent = gui
+	Theme.AutoScale(contextPanel)
 	Theme.Corner(contextPanel, 14)
 	Theme.Stroke(contextPanel, Theme.Colors.Accent, 2)
 
@@ -635,10 +870,15 @@ function DecorController:Start()
 	buildHintBar()
 	buildContextPanel()
 
-	local _, setActive = HudController:AddButton(2, "🔨", "ตกแต่ง", Enum.KeyCode.B, function()
+	local _, setActive = HudController:AddButton(2, "Decor", "ตกแต่ง", Enum.KeyCode.B, Color3.fromRGB(53, 168, 77), function()
 		setDecorMode(not decorMode)
 	end)
 	setHudActive = setActive
+
+	-- เปิดหน้าต่างอื่น (คลังเสื้อ, อัลบั้ม ฯลฯ) → ออกจากโหมดตกแต่ง ไม่ให้แผงซ้อนกัน
+	Theme.WindowOpened:Connect(function()
+		setDecorMode(false)
+	end)
 
 	player:GetAttributeChangedSignal("Money"):Connect(updatePriceColors)
 

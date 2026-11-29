@@ -23,6 +23,7 @@ export type SackType = {
 	IsRare: boolean,
 	Enabled: boolean,
 	Color: Color3,
+	TextureId: number, -- art/sacks/texture/<Id>.png (0 = ยังไม่อัปโหลด)
 }
 
 local List: { SackType } = {
@@ -37,6 +38,7 @@ local List: { SackType } = {
 		IsRare = false,
 		Enabled = true,
 		Color = Color3.fromRGB(230, 225, 200),
+		TextureId = 125833468455467,
 	},
 	{
 		Id = "RawCotton",
@@ -49,6 +51,7 @@ local List: { SackType } = {
 		IsRare = false,
 		Enabled = true,
 		Color = Color3.fromRGB(200, 180, 140),
+		TextureId = 85123117707495,
 	},
 	{
 		Id = "Import",
@@ -61,6 +64,7 @@ local List: { SackType } = {
 		IsRare = false,
 		Enabled = true,
 		Color = Color3.fromRGB(90, 130, 200),
+		TextureId = 107142629048569,
 	},
 	{
 		Id = "Japan",
@@ -73,6 +77,7 @@ local List: { SackType } = {
 		IsRare = true,
 		Enabled = false,
 		Color = Color3.fromRGB(220, 60, 70),
+		TextureId = 136661330644123,
 	},
 	{
 		Id = "VintageUSA",
@@ -85,6 +90,7 @@ local List: { SackType } = {
 		IsRare = true,
 		Enabled = false,
 		Color = Color3.fromRGB(255, 200, 50),
+		TextureId = 108749083052622,
 	},
 }
 
