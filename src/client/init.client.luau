@@ -13,6 +13,7 @@ local LOAD_ORDER = {
 	"WashController", -- เครื่องซักผ้า: แอนิเมชัน + หน้าต่างเลือกเสื้อ
 	"SewController", -- ร้านเย็บผ้า: เลือกเสื้อ + มินิเกมเย็บ + แอนิเมชันจักร
 	"AlbumController",
+	"TrainController", -- รถไฟสินค้าวิ่งเข้าจอดสถานี (ภาพล้วน)
 }
 
 for _, name in LOAD_ORDER do
