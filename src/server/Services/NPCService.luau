@@ -14,7 +14,7 @@
 --   → เจ้าของร้านกด "คิดเงิน" (อนาคต: พนักงานแคชเชียร์กดให้) → ได้เงิน
 --   → ถ้ารอนานเกิน CheckoutPatience ลูกค้าวางเสื้อคืนราวแล้วเดินออก
 -- NPC มาเฉพาะร้านที่มีเจ้าของ + มีเสื้อแขวนอยู่
--- แต่ละร้านต้องมีจุด Fixtures: NpcSpawn, NpcEntrance, NpcAisle
+-- แต่ละร้านต้องมีจุด Fixtures/NpcSpawn (ทางเท้าหน้าแปลง) ที่เหลือหาทางเดินเอง
 -- เคาน์เตอร์เป็นของตกแต่ง (Furniture Role = "Counter") ย้าย/เก็บได้ ในโมเดลมี Register, CheckoutSpot1/2
 --   ร้านที่ไม่มีเคาน์เตอร์: ลูกค้าเดินดูได้ แต่ไม่หยิบเสื้อ (ไม่มีที่จ่ายเงิน)
 
@@ -213,7 +213,7 @@ local function walkPath(npc: Model, target: Vector3)
 		return
 	end
 	local path = PathfindingService:CreatePath({
-		AgentRadius = 1.6,
+		AgentRadius = 1.4, -- 1.6 เดินผ่านประตูกว้าง 5 ไม่ได้ (navmesh ปัดขนาด) · 1.4 ผ่านช่องกว้าง ≥ 4 (วัดแล้ว)
 		AgentHeight = 5,
 		AgentCanJump = false,
 		WaypointSpacing = 4,
@@ -458,10 +458,9 @@ local function waitForCheckout(player: Player, plot: Model, npc: Model, entry: Q
 end
 
 local function runCustomer(player: Player, plot: Model)
+	-- เกิดบนทางเท้าหน้าแปลง แล้วหาทางเข้าประตูเอง (pathfinding) ร้านผู้เล่นสร้างเองจึงไม่มีจุดเดินตายตัว
 	local spawnPoint = plot:FindFirstChild("NpcSpawn", true) :: BasePart?
-	local entrance = plot:FindFirstChild("NpcEntrance", true) :: BasePart?
-	local aisle = plot:FindFirstChild("NpcAisle", true) :: BasePart?
-	if not (spawnPoint and entrance) then
+	if not spawnPoint then
 		return
 	end
 
@@ -485,7 +484,6 @@ local function runCustomer(player: Player, plot: Model)
 		end)
 	end
 
-	walkTo(npc, entrance.Position)
 
 	-- 1) เดินดูของในร้านทีละจุด (ราวเดิม / ราวตากผ้า / ตู้โชว์ / กรอบรูป) ถ้าถูกใจหยิบไป 1 ตัว
 	local picked = nil
@@ -547,9 +545,6 @@ local function runCustomer(player: Player, plot: Model)
 
 	-- 2) ถือเสื้อไปจ่ายเงินที่เคาน์เตอร์
 	if picked and stillValid() then
-		if aisle then
-			walkPath(npc, aisle.Position)
-		end
 		local entry: QueueEntry = {
 			Npc = npc,
 			Key = picked.Key,
@@ -570,9 +565,6 @@ local function runCustomer(player: Player, plot: Model)
 			end
 		end
 		task.wait(1)
-		if aisle and npc.Parent then
-			walkPath(npc, aisle.Position)
-		end
 	elseif picked then
 		-- เจ้าของออกเกมระหว่างทาง: คืนการจอง (ข้อมูลเสื้อยังอยู่บนราวตามเดิม)
 		ShopService:ReleaseReservation(player, picked.Key)
@@ -580,8 +572,7 @@ local function runCustomer(player: Player, plot: Model)
 
 	-- 3) เดินออกจากร้าน
 	if npc.Parent then
-		walkPath(npc, entrance.Position)
-		walkTo(npc, spawnPoint.Position)
+		walkPath(npc, spawnPoint.Position)
 	end
 
 	if customers[player] then

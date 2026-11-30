@@ -14,6 +14,7 @@ local LOAD_ORDER = {
 	"InventoryService",
 	"SackOpenService",
 	"ShopService",
+	"BuildService", -- ที่ดิน/ผนังของร้าน (DecorService เรียกสร้างก่อนวางของ)
 	"DecorService", -- ต้องอยู่หลัง ShopService (วางของตกแต่ง แล้วให้ ShopService วาดเสื้อ)
 	"WashService", -- เครื่องซักผ้า (ของตกแต่ง + ร้านซักผ้าในเมือง)
 	"SewService", -- ร้านเย็บผ้า: ซ่อมรอยขาด/ผ้ายืดด้วยมินิเกม

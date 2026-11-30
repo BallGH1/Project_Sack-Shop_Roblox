@@ -6,8 +6,9 @@
 --   ("Remove", furnitureId)     ขายคืน ได้เงินกลับ RefundRate และเสื้อที่โชว์อยู่กลับเข้าคลัง
 -- payload = ตำแหน่งบนพื้นผิว (ดู PlacementRules) ไม่ใช่ CFrame → server คำนวณตำแหน่งจริงเอง
 --
--- Data.Furniture[furnitureId] = { Type, X, Z, Rot } (พื้น) หรือ { Type, Wall, U, V } (ผนัง)
--- เก็บตำแหน่งเทียบกับร้าน ไม่ใช่พิกัดในแมพ → เข้าเซิร์ฟใหม่ได้ล็อตไหนก็วางกลับได้เหมือนเดิม
+-- Data.Furniture[furnitureId] = { Type, X, Z, Rot } (พื้น) หรือ { Type, Wall, Side, U, V } (ผนัง)
+-- เก็บตำแหน่งเทียบกับแปลง (ShopGrid) ไม่ใช่พิกัดในแมพ → เข้าเซิร์ฟใหม่ได้ล็อตไหนก็วางกลับได้เหมือนเดิม
+-- พื้น/ผนังของร้านเป็นของ BuildService (ต้องสร้างก่อนวางของ เพราะของติดผนังอ้างถึงผนัง)
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
@@ -17,10 +18,13 @@ local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local FurnitureBuilder = require(ReplicatedStorage.Shared.Building.FurnitureBuilder)
 local PlacementRules = require(ReplicatedStorage.Shared.Building.PlacementRules)
+local PathCheck = require(ReplicatedStorage.Shared.Building.PathCheck)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
 local ShopService = require(script.Parent.ShopService)
 local NPCService = require(script.Parent.NPCService)
+local BuildService = require(script.Parent.BuildService)
+local SackService = require(script.Parent.SackService)
 
 local CONFIG = GameConfig.Decor
 
@@ -61,10 +65,9 @@ local function refundFor(def, entry): number
 	return if entry.Free then 0 else math.floor(def.Price * CONFIG.RefundRate)
 end
 
-local function hasCounter(data): boolean
+local function hasType(data, typeId: string): boolean
 	for _, entry in data.Furniture do
-		local def = Furniture.Get(entry.Type)
-		if def and def.Role == "Counter" then
+		if entry.Type == typeId then
 			return true
 		end
 	end
@@ -74,6 +77,19 @@ end
 -- เคาน์เตอร์ที่มีลูกค้ายืนต่อคิวอยู่ ห้ามย้าย/เก็บ (ลูกค้าจะยืนค้างที่เดิม)
 local function counterBusy(player: Player, def): boolean
 	return def.Role == "Counter" and NPCService:HasQueue(player)
+end
+
+-- วางชิ้นนี้ที่ cframe แล้วลูกค้ายังเดินจากนอกร้านถึงเคาน์เตอร์ไหม (old = โมเดลเดิมตอนย้าย)
+local function keepsPath(plot: Model, def, cframe: CFrame, old: Model?): boolean
+	local preview = FurnitureBuilder.Build(def)
+	preview:PivotTo(cframe)
+	local ok = PathCheck.Allows(plot, {
+		Add = { preview },
+		Ignore = if old then { old } else nil,
+		Counter = if def.Role == "Counter" then preview else nil,
+	})
+	preview:Destroy()
+	return ok
 end
 
 local function spawnFurniture(player: Player, plot: Model, id: string, entry): Model?
@@ -86,6 +102,8 @@ local function spawnFurniture(player: Player, plot: Model, id: string, entry): M
 		return nil
 	end
 	local model = FurnitureBuilder.Build(def)
+	model:SetAttribute("WallKey", entry.Wall) -- ของติดผนัง: ผนังช่วงไหน (ห้ามทุบผนังที่มีของติด)
+	model:SetAttribute("Fixed", def.Fixed == true)
 	model.Name = id
 	model:SetAttribute("FurnitureId", id)
 	model:SetAttribute("OwnerUserId", player.UserId)
@@ -102,11 +120,11 @@ end
 
 local function place(player: Player, data, plot: Model, typeId: any, payload: any): (boolean, string)
 	local def = type(typeId) == "string" and Furniture.Get(typeId)
-	if not def then
+	if not def or def.Hidden then
 		return false, "ไม่รู้จักของชิ้นนี้"
 	end
-	if def.Role == "Counter" and hasCounter(data) then
-		return false, "ร้านมีเคาน์เตอร์ได้แค่ 1 อัน"
+	if def.Unique and hasType(data, def.Id) then
+		return false, "ร้านมี" .. def.DisplayName .. "ได้แค่ 1 อัน"
 	end
 	if countFurniture(data) >= CONFIG.MaxFurniture then
 		return false, ("วางของได้สูงสุด %d ชิ้น"):format(CONFIG.MaxFurniture)
@@ -115,13 +133,16 @@ local function place(player: Player, data, plot: Model, typeId: any, payload: an
 	if not entry then
 		return false, "ตำแหน่งไม่ถูกต้อง"
 	end
-	local cframe, wall = PlacementRules.ResolveEntry(plot, def, entry)
+	local cframe = PlacementRules.ResolveEntry(plot, def, entry)
 	if not cframe then
 		return false, "ตำแหน่งไม่ถูกต้อง"
 	end
-	local ok, reason = PlacementRules.Validate(plot, def, cframe, nil, wall)
+	local ok, reason = PlacementRules.Validate(plot, def, entry, cframe, nil)
 	if not ok then
 		return false, reason or "วางตรงนี้ไม่ได้"
+	end
+	if not keepsPath(plot, def, cframe, nil) then
+		return false, PathCheck.BlockedMessage
 	end
 	-- ตรวจครบแล้วค่อยหักเงิน (ไม่มี yield ระหว่างนี้)
 	if not DataService:TrySpend(player, def.Price, "BuyFurniture") then
@@ -150,18 +171,25 @@ local function move(player: Player, data, plot: Model, id: any, payload: any): (
 	if not newEntry then
 		return false, "ตำแหน่งไม่ถูกต้อง"
 	end
-	local cframe, wall = PlacementRules.ResolveEntry(plot, def, newEntry)
+	local cframe = PlacementRules.ResolveEntry(plot, def, newEntry)
 	if not cframe then
 		return false, "ตำแหน่งไม่ถูกต้อง"
 	end
-	local ok, reason = PlacementRules.Validate(plot, def, cframe, model, wall)
+	local ok, reason = PlacementRules.Validate(plot, def, newEntry, cframe, model)
 	if not ok then
 		return false, reason or "วางตรงนี้ไม่ได้"
+	end
+	if not keepsPath(plot, def, cframe, model) then
+		return false, PathCheck.BlockedMessage
 	end
 	newEntry.Free = entry.Free
 	data.Furniture[id] = newEntry
 	model:PivotTo(cframe)
+	model:SetAttribute("WallKey", newEntry.Wall)
 	ShopService:SetupFurnitureSlots(player, plot, id, model, def) -- วาดเสื้อตามตำแหน่งใหม่
+	if def.Role == "SackZone" then
+		SackService:RepositionPlaced(player) -- กระสอบที่วางรอเปิดย้ายตามกรอบ
+	end
 	return true, "ย้าย" .. def.DisplayName .. "แล้ว"
 end
 
@@ -170,6 +198,9 @@ local function remove(player: Player, data, plot: Model, id: any): (boolean, str
 	local def = entry and Furniture.Get(entry.Type)
 	if not entry or not def then
 		return false, "ไม่พบของชิ้นนี้"
+	end
+	if def.Fixed then
+		return false, def.DisplayName .. "เก็บไม่ได้ ย้ายได้อย่างเดียว"
 	end
 	if ShopService:IsFurnitureBusy(player, id, def.Slots) then
 		return false, "ลูกค้ากำลังถือเสื้อจากชิ้นนี้ไปจ่ายเงิน รอก่อนนะ"
@@ -232,17 +263,11 @@ local function restore(player: Player)
 	if not data then
 		return
 	end
-	local plot
-	for _ = 1, 100 do
-		plot = PlotService:GetPlot(player)
-		if plot or player.Parent == nil then
-			break
-		end
-		task.wait(0.1)
-	end
+	local plot = PlotService:WaitForPlot(player) -- ผู้เล่นเลือกแปลงจากหน้าเมนูก่อน
 	if not plot or player.Parent == nil then
 		return
 	end
+	BuildService:Render(player, plot) -- พื้น + ผนังก่อน (ของติดผนังอ้างถึงผนัง)
 	for id, entry in data.Furniture do
 		if not spawnFurniture(player, plot, id, entry) then
 			warn(("[DecorService] วางของตกแต่ง %s (%s) ของ %s ไม่ได้"):format(id, tostring(entry.Type), player.Name))

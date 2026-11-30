@@ -5,6 +5,7 @@ local ControllersFolder = script:WaitForChild("Controllers")
 
 local LOAD_ORDER = {
 	"NotificationController",
+	"MenuController", -- หน้าเมนูเริ่ม + เลือกแปลงร้าน (มาก่อน HUD: ซ่อน UI อื่นไว้จนกว่าจะเลือกแปลง)
 	"HudController", -- ต้องมาก่อน controller ที่เพิ่มปุ่มแถบซ้าย
 	"SackOpenController",
 	"InventoryController",

@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
+local BuildConfig = require(ReplicatedStorage.Shared.Config.BuildConfig)
 
 local DATA_CONFIG = GameConfig.Data
 local CURRENT_VERSION = 1
@@ -56,9 +57,17 @@ local function newTemplate()
 	return {
 		Version = CURRENT_VERSION,
 		Money = GameConfig.StartingMoney,
+		LastPlotId = 0, -- แปลงร้านที่เลือกครั้งล่าสุด (หน้าเมนูเลือกไว้ให้ก่อน) 0 = ยังไม่เคยเลือก
+		Settings = { -- ตั้งค่าเสียงของผู้เล่น (client ส่งมาทาง Remotes.SaveSettings) จำข้ามเซิร์ฟ
+			MusicOn = true,
+			MusicVolume = 0.5,
+		},
 		PendingSacks = {}, -- กระสอบที่วางในร้านแล้วแต่ยังไม่เปิด: { {Id, TypeId}, ... }
-		Furniture = {}, -- ของตกแต่งที่วางในร้าน: [furnitureId] = { Type, X, Z, Rot } หรือ { Type, Wall, U, V }
-		StarterGiven = false, -- ได้ของตกแต่งเริ่มต้น (เคาน์เตอร์ + ราวเหล็กเก่า) ไปแล้วหรือยัง
+		Land = {}, -- ช่องที่ดินที่เป็นเจ้าของ: ["cx,cz"] = { F = แบบพื้น } (ดู BuildService)
+		Walls = {}, -- ผนัง/ประตู/หน้าต่าง: ["h:i,j" | "v:i,j"] = { K = ชนิด, S = แบบ, C = สี?, Free? }
+		Roofs = {}, -- หลังคา: ["cx,cz"] = { S = แบบ, C = สี? }
+		Furniture = {}, -- ของตกแต่งที่วางในร้าน: [furnitureId] = { Type, X, Z, Rot } หรือ { Type, Wall, Side, U, V } (เทียบกับแปลง)
+		StarterGiven = false, -- ได้ร้านเริ่มต้น (ที่ดิน + ห้อง + ของเริ่มต้น) ไปแล้วหรือยัง
 		Washing = {}, -- เสื้อที่อยู่ในเครื่องซักผ้า: [furnitureId | "city"] = { Shirts, EndsAt, Duration, Kind }
 		Displayed = {}, -- เสื้อที่แขวนขาย: ["ช่อง"] = { ShirtId, Price } (key เป็น string เพราะ DataStore ไม่ชอบ array โหว่)
 		Shirts = {}, -- [shirtId] = ShirtData (Phase 1 ข้อ 5) เก็บ trueValue ได้เพราะ DataStore อยู่ฝั่ง server
@@ -73,23 +82,25 @@ local function newTemplate()
 	}
 end
 
--- ของตกแต่งเริ่มต้น (Config/Furniture.Starter) ให้ครั้งเดียว ทั้งผู้เล่นใหม่และผู้เล่นเก่า
--- ผู้เล่นเก่า: เสื้อที่เคยแขวนบนราวเหล็กเดิมของร้าน (ช่อง "1".."4") ย้ายไปอยู่บนราวเหล็กเก่าชิ้นใหม่
-local function giveStarterFurniture(data: { [string]: any })
+-- ร้านเริ่มต้น ให้ครั้งเดียวตอนเริ่มเกม: ที่ดิน 6x6 ช่อง + ห้องสำเร็จรูป (BuildConfig) + ของตกแต่งเริ่มต้น (Furniture.Starter)
+-- ของพวกนี้ได้ฟรี (Free) ทุบ/เก็บแล้วไม่ได้เงินคืน
+local function giveStarterShop(data: { [string]: any })
 	if data.StarterGiven then
 		return
 	end
 	data.StarterGiven = true
+	local s = BuildConfig.StartCells
+	for cx = s.MinX, s.MaxX do
+		for cz = s.MinZ, s.MaxZ do
+			data.Land[("%d,%d"):format(cx, cz)] = { F = "Concrete" }
+		end
+	end
+	for key, kind in BuildConfig.StarterWalls do
+		data.Walls[key] = { K = kind, S = "Plaster", Free = true }
+	end
 	for _, item in Furniture.Starter do
 		if data.Furniture[item.Key] == nil then
 			data.Furniture[item.Key] = { Type = item.Type, X = item.X, Z = item.Z, Rot = item.Rot, Free = true }
-		end
-	end
-	for index = 1, 4 do
-		local old = data.Displayed[tostring(index)]
-		if old then
-			data.Displayed[tostring(index)] = nil
-			data.Displayed["starter-rack:" .. index] = old
 		end
 	end
 end
@@ -185,7 +196,7 @@ local function loadData(player: Player): { [string]: any }?
 
 		if ok and result and not lockedByOther then
 			reconcile(result, newTemplate())
-			giveStarterFurniture(result)
+			giveStarterShop(result)
 			result.Version = CURRENT_VERSION
 			return result
 		end
@@ -278,6 +289,9 @@ local function onPlayerAdded(player: Player)
 	local profile: Profile = { Data = data, MoneyValue = moneyValue }
 	profiles[player] = profile
 	syncMoney(player, profile)
+	player:SetAttribute("LastPlotId", data.LastPlotId)
+	player:SetAttribute("MusicOn", data.Settings.MusicOn)
+	player:SetAttribute("MusicVolume", data.Settings.MusicVolume)
 	player:SetAttribute("DataLoaded", true)
 
 	profileLoadedEvent:Fire(player)
@@ -367,7 +381,44 @@ function DataService:Init()
 	setupStore()
 end
 
+-- ตั้งค่าเสียงจาก client: { MusicOn = boolean, MusicVolume = 0..1 } (ตรวจชนิดก่อนเก็บ ส่งรัว ๆ ได้แค่ทุก 0.5 วิ)
+local lastSettingsSave: { [Player]: number } = {}
+local function onSaveSettings(player: Player, payload: any)
+	local profile = profiles[player]
+	if not profile or type(payload) ~= "table" then
+		return
+	end
+	local now = os.clock()
+	if now - (lastSettingsSave[player] or 0) < 0.5 then
+		return
+	end
+	lastSettingsSave[player] = now
+	local settings = profile.Data.Settings
+	if type(payload.MusicOn) == "boolean" then
+		settings.MusicOn = payload.MusicOn
+	end
+	local volume = payload.MusicVolume
+	if type(volume) == "number" and volume == volume then
+		settings.MusicVolume = math.clamp(math.floor(volume * 100 + 0.5) / 100, 0, 1)
+	end
+	player:SetAttribute("MusicOn", settings.MusicOn)
+	player:SetAttribute("MusicVolume", settings.MusicVolume)
+end
+
 function DataService:Start()
+	local remotes = ReplicatedStorage:WaitForChild("Remotes")
+	local saveSettings = remotes:FindFirstChild("SaveSettings")
+	if not saveSettings then
+		-- ปกติ Rojo สร้างให้ (default.project.json) อันนี้กันไว้ตอนยังไม่ได้ sync
+		saveSettings = Instance.new("RemoteEvent")
+		saveSettings.Name = "SaveSettings"
+		saveSettings.Parent = remotes
+	end
+	(saveSettings :: RemoteEvent).OnServerEvent:Connect(onSaveSettings)
+	Players.PlayerRemoving:Connect(function(player)
+		lastSettingsSave[player] = nil
+	end)
+
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	for _, player in Players:GetPlayers() do

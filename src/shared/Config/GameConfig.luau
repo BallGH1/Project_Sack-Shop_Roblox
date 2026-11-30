@@ -7,7 +7,7 @@ local GameConfig = {
 	StartingMoney = 500, -- เงินเริ่มต้นของผู้เล่นใหม่ (ซื้อกระสอบ Basic ได้ 2 ใบ)
 
 	Data = {
-		StoreName = "PlayerData_v1", -- เปลี่ยนชื่อ = ล้างข้อมูลทุกคน (ใช้ตอนเทส)
+		StoreName = "PlayerData_v3", -- เปลี่ยนชื่อ = ล้างข้อมูลทุกคน (ใช้ตอนเทส)
 		AutosaveInterval = 90, -- วินาที
 		SessionLockTimeout = 300, -- วินาที: lock เก่ากว่านี้ถือว่าเซิร์ฟเวอร์เดิมตายแล้ว ยึดได้
 		LoadRetries = 6,
@@ -21,10 +21,10 @@ local GameConfig = {
 	},
 
 	Plots = {
-		Count = 6,
-		-- ใช้ตอนที่ไม่มีโฟลเดอร์ Workspace.Plots (ระบบจะสร้างล็อตชั่วคราวให้อัตโนมัติ)
-		PlaceholderRadius = 260, -- ระยะจากโรงงาน (จุด 0,0,0) ถึงกลางล็อต (ถนนในเมืองคำนวณจากค่านี้)
-		PlaceholderSize = 70, -- ขนาดล็อต (studs)
+		Count = 6, -- แปลงมาจาก Workspace.PlotLocations ในแมพ (ระบบก่อสร้างร้านดู Config/BuildConfig)
+		-- ใช้เฉพาะ WorldService ตอน UseStudioMap = false (สร้างเมืองทดสอบด้วยโค้ด)
+		PlaceholderRadius = 260,
+		PlaceholderSize = 70,
 	},
 
 	Sacks = {
@@ -92,7 +92,7 @@ local GameConfig = {
 
 	-- ตกแต่งร้าน (ของที่ขายดูใน Config/Furniture)
 	Decor = {
-		MaxFurniture = 12, -- วางของได้สูงสุดต่อร้าน
+		MaxFurniture = 60, -- วางของได้สูงสุดต่อร้าน (ไม่นับผนัง)
 		RefundRate = 0.5, -- ขายคืนได้เงินกลับกี่ %
 	},
 

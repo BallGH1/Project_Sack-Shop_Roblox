@@ -460,6 +460,140 @@ function builders.WallFrame(model: Model, size: Vector3)
 end
 
 ---------------------------------------------------------------------
+-- ของแต่งร้าน (ไม่มีช่องขาย)
+---------------------------------------------------------------------
+
+local function warmLight(parent: BasePart, range: number, brightness: number, spot: Enum.NormalId?)
+	local light: Light
+	if spot then
+		local s = Instance.new("SpotLight")
+		s.Face = spot
+		s.Angle = 100
+		light = s
+	else
+		light = Instance.new("PointLight")
+	end
+	light.Color = Color3.fromRGB(255, 214, 160)
+	light.Range = range
+	light.Brightness = brightness
+	light.Shadows = true
+	light.Parent = parent
+end
+
+-- พรม: บางมาก เดินทับได้ (ไม่ชน)
+function builders.Rug(model: Model, size: Vector3)
+	local bottom = -size.Y / 2
+	local border = part(model, "RugBorder", Vector3.new(size.X, 0.08, size.Z), CFrame.new(0, bottom + 0.04, 0), Color3.fromRGB(196, 160, 96), M.Fabric, false)
+	border.CastShadow = false
+	local field = part(model, "RugField", Vector3.new(size.X - 0.8, 0.09, size.Z - 0.8), CFrame.new(0, bottom + 0.045, 0), Color3.fromRGB(150, 52, 52), M.Fabric, false)
+	field.CastShadow = false
+	local center = part(model, "RugMotif", Vector3.new(1.6, 0.1, 1.6), CFrame.new(0, bottom + 0.05, 0) * CFrame.Angles(0, rad(45), 0), Color3.fromRGB(226, 196, 120), M.Fabric, false)
+	center.CastShadow = false
+	for _, x in { -size.X / 2 + 1.4, size.X / 2 - 1.4 } do
+		local dot = part(model, "RugDot", Vector3.new(0.7, 0.1, 0.7), CFrame.new(x, bottom + 0.05, 0) * CFrame.Angles(0, rad(45), 0), Color3.fromRGB(226, 196, 120), M.Fabric, false)
+		dot.CastShadow = false
+	end
+end
+
+-- ม้านั่งไม้ 2 ขา
+function builders.Bench(model: Model, size: Vector3)
+	local bottom = -size.Y / 2
+	local seatY = bottom + 1.4
+	for i = -1, 1 do
+		part(model, "Slat", Vector3.new(size.X, 0.15, 0.5), CFrame.new(0, seatY, i * 0.6), C.Wood, M.Planks)
+	end
+	for _, x in { -size.X / 2 + 0.5, size.X / 2 - 0.5 } do
+		part(model, "Leg", Vector3.new(0.25, 1.33, size.Z - 0.2), CFrame.new(x, bottom + 0.665, 0), C.DarkMetal, M.Metal)
+	end
+	part(model, "Brace", Vector3.new(size.X - 1, 0.15, 0.15), CFrame.new(0, bottom + 0.5, 0), C.DarkMetal, M.Metal)
+end
+
+-- โคมไฟตั้งพื้น: ฐานกลม เสาโลหะ โป๊ะผ้า
+function builders.FloorLamp(model: Model, size: Vector3)
+	local bottom = -size.Y / 2
+	disc(model, "Base", 1.3, 0.2, CFrame.new(0, bottom + 0.1, 0) * AXIS_Y, C.DarkMetal, M.Metal).CanCollide = true
+	part(model, "Stem", Vector3.new(0.15, 4.9, 0.15), CFrame.new(0, bottom + 2.65, 0), C.Gold, M.Metal)
+	local shade = disc(model, "Shade", 1.5, 1.2, CFrame.new(0, size.Y / 2 - 0.6, 0) * AXIS_Y, Color3.fromRGB(240, 226, 196), M.Fabric)
+	shade.CastShadow = false
+	local bulb = ball(model, "Bulb", 0.5, CFrame.new(0, size.Y / 2 - 0.9, 0), C.Light, M.Neon)
+	warmLight(bulb, 16, 1.2)
+end
+
+-- โคมไฟติดผนัง: แป้นทองเหลือง + กิ่ง + โป๊ะแก้ว (หลัง +Z แนบผนัง)
+function builders.WallLamp(model: Model, size: Vector3)
+	local d = size.Z
+	part(model, "Plate", Vector3.new(0.5, 0.8, 0.12), CFrame.new(0, -0.2, d / 2 - 0.06), C.Gold, M.Metal, false)
+	part(model, "Arm", Vector3.new(0.12, 0.12, d - 0.4), CFrame.new(0, -0.2, 0.1), C.Gold, M.Metal, false)
+	local shade = part(model, "Shade", Vector3.new(0.9, 0.9, 0.9), CFrame.new(0, 0.25, -d / 2 + 0.45), Color3.fromRGB(255, 238, 205), M.Glass, false)
+	shade.Shape = Enum.PartType.Ball
+	shade.Transparency = 0.25
+	shade.CastShadow = false
+	local bulb = ball(model, "Bulb", 0.35, CFrame.new(0, 0.25, -d / 2 + 0.45), C.Light, M.Neon)
+	warmLight(bulb, 14, 1.1)
+end
+
+-- ป้ายไฟนีออน OPEN (หลัง +Z แนบผนัง)
+function builders.OpenSign(model: Model, size: Vector3)
+	local d = size.Z
+	part(model, "Board", Vector3.new(size.X, size.Y, 0.15), CFrame.new(0, 0, d / 2 - 0.075), Color3.fromRGB(30, 30, 36), M.Plastic, false)
+	local tube = part(model, "Tube", Vector3.new(size.X - 0.3, size.Y - 0.3, 0.1), CFrame.new(0, 0, d / 2 - 0.2), Color3.fromRGB(255, 80, 120), M.Neon, false)
+	tube.Transparency = 0.85
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 50
+	gui.LightInfluence = 0
+	gui.Brightness = 2
+	gui.Parent = tube
+	local label = Instance.new("TextLabel")
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Text = "OPEN"
+	label.TextScaled = true
+	label.Font = Enum.Font.FredokaOne
+	label.TextColor3 = Color3.fromRGB(255, 110, 150)
+	label.Parent = gui
+	local light = Instance.new("PointLight")
+	light.Color = Color3.fromRGB(255, 90, 140)
+	light.Range = 8
+	light.Brightness = 0.8
+	light.Parent = tube
+end
+
+-- กระจกส่องตัวกรอบไม้ (หลัง +Z แนบผนัง)
+function builders.WallMirror(model: Model, size: Vector3)
+	local w, h, d = size.X, size.Y, size.Z
+	part(model, "FrameTop", Vector3.new(w, 0.25, d), CFrame.new(0, h / 2 - 0.125, 0), C.Wood, M.Wood, false)
+	part(model, "FrameBottom", Vector3.new(w, 0.25, d), CFrame.new(0, -h / 2 + 0.125, 0), C.Wood, M.Wood, false)
+	part(model, "FrameLeft", Vector3.new(0.25, h - 0.5, d), CFrame.new(-w / 2 + 0.125, 0, 0), C.Wood, M.Wood, false)
+	part(model, "FrameRight", Vector3.new(0.25, h - 0.5, d), CFrame.new(w / 2 - 0.125, 0, 0), C.Wood, M.Wood, false)
+	local glass = part(model, "Mirror", Vector3.new(w - 0.5, h - 0.5, 0.08), CFrame.new(0, 0, 0), Color3.fromRGB(214, 228, 236), M.Glass, false)
+	glass.Reflectance = 0.6
+	glass.CastShadow = false
+end
+
+-- กรอบเทปเหลืองวางกระสอบ: SackOpenZone = แผ่นล่องหนบนพื้น (SackService วางกระสอบเรียงในแผ่นนี้)
+function builders.SackZone(model: Model, size: Vector3)
+	local bottom = -size.Y / 2
+	local tape = Color3.fromRGB(230, 190, 40)
+	local zone = hidden(model, "SackOpenZone", Vector3.new(8, 0.2, 8), CFrame.new(0, bottom + 0.1, 0))
+	zone.CanQuery = false
+	local w, h = 0.5, 0.06
+	local function strip(name: string, stripSize: Vector3, x: number, z: number, transparency: number?)
+		local p = part(model, name, stripSize, CFrame.new(x, bottom + stripSize.Y / 2 + 0.01, z), tape, M.Plastic, false)
+		p.CanQuery = false
+		p.CastShadow = false
+		p.Transparency = transparency or 0
+	end
+	local half = 4 - w / 2
+	strip("TapeFront", Vector3.new(8, h, w), 0, -half)
+	strip("TapeBack", Vector3.new(8, h, w), 0, half)
+	strip("TapeLeft", Vector3.new(w, h, 8 - w * 2), -half, 0)
+	strip("TapeRight", Vector3.new(w, h, 8 - w * 2), half, 0)
+	strip("ZoneFill", Vector3.new(8 - w * 2, h / 2, 8 - w * 2), 0, 0, 0.85)
+end
+
+---------------------------------------------------------------------
 
 -- โมเดลที่แต่งใน Studio (ReplicatedStorage.FurnitureModels.<Id>) ถ้ามี
 local function fromStudioModel(def): Model?

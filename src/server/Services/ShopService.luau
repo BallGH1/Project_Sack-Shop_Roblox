@@ -522,14 +522,14 @@ function ShopService:GetBrowseInfo(player: Player, key: string): BrowseInfo?
 	local _, id = parseKey(key)
 	local model = getFurnitureModel(plot, id :: string)
 	local point = model and model:FindFirstChild("BrowsePoint")
-	local area = PlacementRules.GetBuildArea(plot)
+	local floorY = PlacementRules.FloorY(plot)
 	if not point or not point:IsA("BasePart") then
 		return nil
 	end
 	local position = point.Position
-	if area then
+	if floorY then
 		-- ยืนบนพื้นในร้าน (กรอบรูปติดผนังอยู่สูง จุดยืนต้องลงมาที่พื้น)
-		position = Vector3.new(position.X, PlacementRules.FloorY(area) + 0.5, position.Z)
+		position = Vector3.new(position.X, floorY + 0.5, position.Z)
 	end
 	return { StopId = id :: string, Point = position, LookAt = slot.Position }
 end

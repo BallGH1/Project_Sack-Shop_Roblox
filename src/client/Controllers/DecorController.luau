@@ -3,7 +3,8 @@
 --   แผงด้านขวา         : แท็บหมวด + รายการของ (พับ/กางหมวดได้) → เลือกของ → เข้าโหมดวาง
 --   โหมดวาง           : เงาของตามเมาส์ (เขียว = วางได้ / แดง = วางไม่ได้)
 --                       คลิกซ้าย = วาง · R = หมุน (ของวางพื้น) · Q = ยกเลิก
---   คลิกของที่วางแล้ว   : ย้าย / ขายคืน
+--   คลิกของที่วางแล้ว   : ย้าย / ขายคืน · คลิกผนัง/ประตู/หน้าต่าง : ทุบ
+--   หมวด "ก่อสร้าง"     : ซื้อที่ดิน / ลากผนัง / ประตู / หน้าต่าง (Controllers/BuildController)
 --
 -- client แค่แสดงผล + ส่งตำแหน่ง ส่วนการตัดสิน (เงิน, อยู่ในร้าน, ทับของอื่น) ทำซ้ำบน server เสมอ
 
@@ -19,6 +20,12 @@ local Furniture = require(Shared.Config:WaitForChild("Furniture"))
 local UIIcons = require(Shared.Config:WaitForChild("UIIcons"))
 local FurnitureBuilder = require(Shared:WaitForChild("Building"):WaitForChild("FurnitureBuilder"))
 local PlacementRules = require(Shared.Building:WaitForChild("PlacementRules"))
+local ShopGrid = require(Shared.Building:WaitForChild("ShopGrid"))
+local StructureBuilder = require(Shared.Building:WaitForChild("StructureBuilder"))
+local BuildConfig = require(Shared.Config:WaitForChild("BuildConfig"))
+local BuildController = require(script.Parent:WaitForChild("BuildController"))
+local ShopView = require(script.Parent:WaitForChild("ShopView"))
+local PathCheck = require(Shared.Building:WaitForChild("PathCheck"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 local HudController = require(script.Parent:WaitForChild("HudController"))
 local NotificationController = require(script.Parent:WaitForChild("NotificationController"))
@@ -40,6 +47,9 @@ type Placing = {
 	Payload: any,
 	Valid: boolean,
 	Busy: boolean,
+	PathModel: Model, -- โมเดลจริง (ชนได้ ไม่ได้วาง) ไว้ตรวจทางเดินลูกค้า
+	PathKey: string,
+	PathOk: boolean,
 }
 
 local gui: ScreenGui
@@ -47,6 +57,8 @@ local dock: Frame
 local countLabel: TextLabel
 local hintBar: Frame
 local hintStatus: TextLabel
+local hintControls: TextLabel
+local moveButton: TextButton
 local contextPanel: Frame
 local contextTitle: TextLabel
 local removeButton: TextButton
@@ -55,8 +67,11 @@ local setHudActive: (boolean) -> ()
 
 local decorMode = false
 local placing: Placing? = nil
-local selected: { Model: Model, Id: string, Def: any, Box: SelectionBox }? = nil
+local selected: { Model: Model, Id: string, Def: any, Box: SelectionBox, IsWall: boolean }? = nil
 local renderConnection: RBXScriptConnection? = nil
+local cutaway = true -- โหมดตกแต่ง: ผนังร้านตัวเองโปร่ง หลังคาซ่อน (ShopView)
+local cutawayButton: TextButton
+local WALL_FADE = 0.6
 local removeConfirmUntil = 0
 
 ---------------------------------------------------------------------
@@ -153,40 +168,70 @@ local function makeGhost(def): (Model, Highlight)
 	return ghost, highlight
 end
 
--- คำนวณตำแหน่งจากเมาส์ คืน (CFrame, payload, wall) หรือ nil
-local function computePlacement(plot: Model, def, rot: number): (CFrame?, any, BasePart?)
+-- จุดที่เมาส์ชี้บนระนาบพื้นในร้าน (local ของแปลง)
+local function mouseOnFloor(plot: Model): Vector3?
+	local frame = ShopGrid.GetFrame(plot)
+	if not frame then
+		return nil
+	end
 	local ray = mouseRay()
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
+	local origin = frame:PointToObjectSpace(ray.Origin)
+	local direction = frame:VectorToObjectSpace(ray.Direction)
+	if direction.Y >= -1e-4 then
+		return nil
+	end
+	local t = (BuildConfig.FloorTop - origin.Y) / direction.Y
+	if t < 0 or t > 2000 then
+		return nil
+	end
+	return origin + direction * t
+end
+
+-- คำนวณตำแหน่งจากเมาส์ คืน (CFrame, payload) หรือ nil
+local function computePlacement(plot: Model, def, rot: number): (CFrame?, any)
 	if def.Surface == "Floor" then
-		local area = PlacementRules.GetBuildArea(plot)
-		if not area then
+		local point = mouseOnFloor(plot)
+		if not point then
 			return nil
 		end
-		params.FilterDescendantsInstances = { area }
-		local result = workspace:Raycast(ray.Origin, ray.Direction * 600, params)
-		if not result then
-			return nil
-		end
-		local localPos = area.CFrame:PointToObjectSpace(result.Position)
-		local payload = { X = PlacementRules.Snap(localPos.X), Z = PlacementRules.Snap(localPos.Z), Rot = rot }
-		return PlacementRules.FloorCFrame(area, def, payload.X, payload.Z, rot), payload, nil
+		local payload = { X = PlacementRules.Snap(point.X), Z = PlacementRules.Snap(point.Z), Rot = rot }
+		return PlacementRules.FloorCFrame(plot, def, payload.X, payload.Z, rot), payload
 	end
 
-	params.FilterDescendantsInstances = PlacementRules.GetWalls(plot)
+	-- ติดผนัง: ยิงหาผนังเต็มของร้าน แล้วดูว่าชี้ฝั่งไหน
+	local walls = plot:FindFirstChild("Walls")
+	if not walls then
+		return nil
+	end
+	local params = RaycastParams.new()
+	params.FilterType = Enum.RaycastFilterType.Include
+	params.FilterDescendantsInstances = { walls }
+	local ray = mouseRay()
 	local result = workspace:Raycast(ray.Origin, ray.Direction * 600, params)
 	if not result then
 		return nil
 	end
-	local wall = result.Instance :: BasePart
-	local localPos = wall.CFrame:PointToObjectSpace(result.Position)
+	local segment: Instance = result.Instance
+	while segment.Parent and segment.Parent ~= walls do
+		segment = segment.Parent
+	end
+	if segment.Parent ~= walls or segment:GetAttribute("Kind") ~= "Wall" then
+		return nil
+	end
+	local key = segment.Name
+	local front = PlacementRules.WallFaceFrame(plot, key, -1)
+	if not front then
+		return nil
+	end
+	local side = if front:PointToObjectSpace(result.Position).Z < 0 then -1 else 1
+	local face = PlacementRules.WallFaceFrame(plot, key, side) :: CFrame
+	local localPos = face:PointToObjectSpace(result.Position)
 	-- ดันให้อยู่ในขอบผนัง จะได้เลื่อนไปชิดมุมง่าย
-	local maxU = wall.Size.X / 2 - def.Size.X / 2
-	local maxV = wall.Size.Y / 2 - def.Size.Y / 2
+	local maxU = ShopGrid.Cell / 2 - BuildConfig.PostSize / 2 - def.Size.X / 2
 	local u = math.clamp(localPos.X, -maxU, maxU)
-	local v = math.clamp(localPos.Y, -maxV, maxV)
-	local payload = { Wall = wall.Name, U = PlacementRules.Snap(u), V = PlacementRules.Snap(v) }
-	return PlacementRules.WallCFrame(wall, def, payload.U, payload.V), payload, wall
+	local v = math.clamp(localPos.Y, 0.3 + def.Size.Y / 2, BuildConfig.WallHeight - 0.2 - def.Size.Y / 2)
+	local payload = { Wall = key, Side = side, U = PlacementRules.Snap(u), V = PlacementRules.Snap(v) }
+	return PlacementRules.WallCFrame(plot, def, key, side, payload.U, payload.V), payload
 end
 
 local function setHint(text: string, ok: boolean)
@@ -203,7 +248,7 @@ local function updatePlacing()
 	if not plot then
 		return
 	end
-	local cframe, payload, wall = computePlacement(plot, state.Def, state.Rot)
+	local cframe, payload = computePlacement(plot, state.Def, state.Rot)
 	if not cframe then
 		state.Ghost:PivotTo(CFrame.new(0, -500, 0))
 		state.Valid = false
@@ -213,7 +258,23 @@ local function updatePlacing()
 	state.Ghost:PivotTo(cframe)
 	state.Payload = payload
 
-	local ok, reason = PlacementRules.Validate(plot, state.Def, cframe, state.Original, wall)
+	local ok, reason = PlacementRules.Validate(plot, state.Def, payload, cframe, state.Original)
+	if ok then
+		-- ลูกค้ายังเดินไปเคาน์เตอร์ได้ไหม (ตรวจใหม่เฉพาะตอนตำแหน่งเปลี่ยน)
+		local key = ("%s|%s|%s|%s|%s"):format(tostring(payload.X or payload.Wall), tostring(payload.Z or payload.Side), tostring(payload.Rot or payload.U), tostring(payload.V), tostring(furnitureCount(plot)))
+		if key ~= state.PathKey then
+			state.PathKey = key
+			state.PathModel:PivotTo(cframe)
+			state.PathOk = PathCheck.Allows(plot, {
+				Add = { state.PathModel },
+				Ignore = if state.Original then { state.Original } else nil,
+				Counter = if state.Def.Role == "Counter" then state.PathModel else nil,
+			})
+		end
+		if not state.PathOk then
+			ok, reason = false, PathCheck.BlockedMessage
+		end
+	end
 	if ok and not state.MoveId then
 		if money() < state.Def.Price then
 			ok, reason = false, "เงินไม่พอ (" .. Theme.FormatMoney(state.Def.Price) .. ")"
@@ -238,6 +299,7 @@ local function stopPlacing()
 	end
 	placing = nil
 	state.Ghost:Destroy()
+	state.PathModel:Destroy()
 	setModelFaded(state.Original, false)
 	hintBar.Visible = false
 	dock.Visible = decorMode
@@ -256,6 +318,9 @@ local function startPlacing(def, moveId: string?, original: Model?)
 		Payload = nil,
 		Valid = false,
 		Busy = false,
+		PathModel = FurnitureBuilder.Build(def),
+		PathKey = "",
+		PathOk = true,
 	}
 	setModelFaded(original, true)
 	dock.Visible = false
@@ -263,6 +328,7 @@ local function startPlacing(def, moveId: string?, original: Model?)
 	hintBar.Visible = true
 	local rotateButton = hintBar:FindFirstChild("Rotate", true) :: TextButton
 	rotateButton.Visible = def.Surface == "Floor"
+	hintControls.Text = if def.Surface == "Floor" then "คลิกซ้าย: วาง   ·   R: หมุน   ·   Q: ยกเลิก" else "คลิกซ้าย: วาง   ·   Q: ยกเลิก"
 end
 
 local function confirmPlacement()
@@ -297,13 +363,7 @@ local function clearSelection()
 	contextPanel.Visible = false
 end
 
-local function selectModel(model: Model)
-	clearSelection()
-	local def = Furniture.Get(model:GetAttribute("FurnitureType") or "")
-	local id = model:GetAttribute("FurnitureId")
-	if not def or not id then
-		return
-	end
+local function showSelection(model: Model, id: string, def: any, isWall: boolean, title: string, refund: number, removable: boolean, movable: boolean)
 	local box = Instance.new("SelectionBox")
 	box.Adornee = model
 	box.Color3 = Theme.Colors.Accent
@@ -311,39 +371,73 @@ local function selectModel(model: Model)
 	box.SurfaceTransparency = 0.85
 	box.SurfaceColor3 = Theme.Colors.Accent
 	box.Parent = gui
-	selected = { Model = model, Id = id, Def = def, Box = box }
+	selected = { Model = model, Id = id, Def = def, Box = box, IsWall = isWall }
 
-	contextTitle.Text = def.Icon .. "  " .. def.DisplayName
-	local refund = model:GetAttribute("Refund")
-	if typeof(refund) ~= "number" then
-		refund = math.floor(def.Price * DECOR.RefundRate)
-	end
-	removeButton.Text = if refund > 0 then "ขายคืน " .. Theme.FormatMoney(refund) else "เก็บออก (ของฟรี)"
+	contextTitle.Text = title
+	local verb = if isWall then "ทุบ" else "ขายคืน"
+	removeButton.Text = if refund > 0 then verb .. " " .. Theme.FormatMoney(refund) elseif isWall then "ทุบ (ของฟรี)" else "เก็บออก (ของฟรี)"
+	removeButton.Visible = removable
+	moveButton.Visible = movable
 	Theme.SetButtonVariant(removeButton, "danger")
 	removeConfirmUntil = 0
 	contextPanel.Visible = true
 end
 
-local function trySelectUnderMouse()
-	local plot = getMyPlot()
-	local folder = plot and plot:FindFirstChild("Furniture")
-	if not folder then
+local function selectModel(model: Model)
+	clearSelection()
+	local def = Furniture.Get(model:GetAttribute("FurnitureType") or "")
+	local id = model:GetAttribute("FurnitureId")
+	if not def or not id then
 		return
 	end
-	local params = RaycastParams.new()
-	params.FilterType = Enum.RaycastFilterType.Include
-	params.FilterDescendantsInstances = { folder }
+	local refund = model:GetAttribute("Refund")
+	if typeof(refund) ~= "number" then
+		refund = math.floor(def.Price * DECOR.RefundRate)
+	end
+	showSelection(model, id, def, false, def.Icon .. "  " .. def.DisplayName, refund, not def.Fixed, true)
+end
+
+local function selectWall(model: Model)
+	clearSelection()
+	local item = BuildConfig.Get(model:GetAttribute("Kind"))
+	if not item then
+		return
+	end
+	local refund = model:GetAttribute("Refund")
+	showSelection(model, model.Name, item, true, item.Icon .. "  " .. item.DisplayName, if typeof(refund) == "number" then refund else 0, true, false)
+end
+
+local function trySelectUnderMouse()
+	local plot = getMyPlot()
+	if not plot then
+		return
+	end
+	-- ของตกแต่งก่อน (ผนังโปร่งอยู่ คลิกโดนของหลังผนังได้) ไม่เจอค่อยหาผนัง
 	local ray = mouseRay()
-	local result = workspace:Raycast(ray.Origin, ray.Direction * 600, params)
+	local result: RaycastResult? = nil
+	for _, name in { "Furniture", "Walls" } do
+		local folder = plot:FindFirstChild(name)
+		if folder and not result then
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Include
+			params.FilterDescendantsInstances = { folder }
+			result = workspace:Raycast(ray.Origin, ray.Direction * 600, params)
+		end
+	end
 	if not result then
 		clearSelection()
 		return
 	end
 	local instance: Instance = result.Instance
-	while instance.Parent and instance.Parent ~= folder do
+	while instance.Parent and instance.Parent.Parent ~= plot do
 		instance = instance.Parent
 	end
-	if instance:IsA("Model") then
+	local folder = instance.Parent
+	if not (folder and instance:IsA("Model")) then
+		clearSelection()
+	elseif folder.Name == "Walls" then
+		selectWall(instance)
+	else
 		selectModel(instance)
 	end
 end
@@ -352,18 +446,53 @@ end
 -- เปิด/ปิดโหมดตกแต่ง
 ---------------------------------------------------------------------
 
+local function applyView()
+	if decorMode then
+		ShopView.Apply(getMyPlot(), if cutaway then WALL_FADE else 0, if cutaway then 1 else 0)
+	else
+		ShopView.Clear()
+	end
+	if cutawayButton then
+		cutawayButton.Text = if cutaway then "👁 ผนังโปร่ง: เปิด" else "👁 ผนังโปร่ง: ปิด"
+		Theme.SetButtonVariant(cutawayButton, if cutaway then "primary" else "secondary")
+	end
+end
+
+-- เข้าโหมดตกแต่งตอนกล้องอยู่ใกล้ตัวละคร → ถอยกล้องออกให้เห็นทั้งร้าน
+local MIN_DECOR_ZOOM = 32
+local function zoomOut()
+	local camera = workspace.CurrentCamera
+	if camera.CameraType ~= Enum.CameraType.Custom then
+		return
+	end
+	if (camera.CFrame.Position - camera.Focus.Position).Magnitude >= MIN_DECOR_ZOOM then
+		return
+	end
+	local oldMin = player.CameraMinZoomDistance
+	player.CameraMinZoomDistance = MIN_DECOR_ZOOM
+	task.delay(0.1, function()
+		player.CameraMinZoomDistance = oldMin
+	end)
+end
+
 local function setDecorMode(on: boolean)
 	if decorMode == on then
 		return
 	end
 	decorMode = on
+	applyView()
 	if on then
 		Theme.CloseAllWindows()
+		zoomOut()
 		updateCount()
 		updatePriceColors()
 		dock.Visible = true
-		renderConnection = RunService.RenderStepped:Connect(updatePlacing)
+		renderConnection = RunService.RenderStepped:Connect(function()
+			updatePlacing()
+			BuildController.Update()
+		end)
 	else
+		BuildController.Stop()
 		stopPlacing()
 		clearSelection()
 		dock.Visible = false
@@ -379,7 +508,7 @@ end
 -- UI
 ---------------------------------------------------------------------
 
-local function makePreview(def, parent: GuiObject, size: UDim2, position: UDim2)
+local function makePreview(def, parent: GuiObject, size: UDim2, position: UDim2, model: Model?, extent: Vector3?)
 	local viewport = Instance.new("ViewportFrame")
 	viewport.Size = size
 	viewport.Position = position
@@ -391,16 +520,18 @@ local function makePreview(def, parent: GuiObject, size: UDim2, position: UDim2)
 	Theme.Corner(viewport, 10)
 	Theme.Gradient(viewport, Color3.fromRGB(255, 255, 255), Color3.fromRGB(150, 170, 210))
 
-	local model = FurnitureBuilder.Build(def)
-	model.Parent = viewport
+	local shown = model or FurnitureBuilder.Build(def)
+	shown.Parent = viewport
 	local camera = Instance.new("Camera")
 	camera.FieldOfView = 35
 	camera.Parent = viewport
 	viewport.CurrentCamera = camera
-	local radius = def.Size.Magnitude / 2
+	local size = extent or def.Size
+	local center = if model then shown:GetBoundingBox().Position else Vector3.zero
+	local radius = size.Magnitude / 2
 	local distance = radius / math.tan(math.rad(17.5)) * 1.0
 	local direction = Vector3.new(0.55, 0.3, -1).Unit -- มองจากด้านหน้า (-Z) เฉียง ๆ
-	camera.CFrame = CFrame.lookAt(direction * distance, Vector3.zero)
+	camera.CFrame = CFrame.lookAt(center + direction * distance, center)
 end
 
 local PANEL_WIDTH = 610
@@ -522,7 +653,79 @@ local function makeItemCard(def, parent: Instance)
 
 	card.Activated:Connect(function()
 		clearSelection()
+		BuildController.Stop()
 		startPlacing(def)
+	end)
+end
+
+-- การ์ดของในหมวดก่อสร้าง (ที่ดิน / ผนัง / ประตู / หน้าต่าง)
+local function makeBuildCard(item, parent: Instance)
+	local card = Instance.new("TextButton")
+	card.Name = item.Id
+	card.AutoButtonColor = false
+	card.Text = ""
+	card.BackgroundColor3 = Theme.Colors.PanelLight
+	card.Parent = parent
+	Theme.Corner(card, 14)
+	Theme.Stroke(card, Theme.Colors.Stroke, 2)
+	Theme.AttachHover(card)
+
+	local model = StructureBuilder.BuildPreview(item.Kind)
+	local _, extent = model:GetBoundingBox()
+	makePreview(item, card, UDim2.new(1, -12, 0, 118), UDim2.fromOffset(6, 6), model, extent)
+
+	local price = Theme.Text(card, {
+		AutomaticSize = Enum.AutomaticSize.X,
+		Size = UDim2.fromOffset(0, 30),
+		Position = UDim2.fromOffset(12, 12),
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Color3.fromRGB(90, 110, 150),
+		Font = Theme.Fonts.Title,
+		TextSize = 18,
+		TextColor3 = Color3.new(1, 1, 1),
+		TextStrokeTransparency = 0.5,
+		Text = if item.Kind == "Land" or item.Kind == "Paint" then "เริ่ม " .. Theme.FormatMoney(item.Price) else Theme.FormatMoney(item.Price) .. "/ช่อง",
+	})
+	price.ZIndex = 3
+	Theme.Corner(price, 15)
+	Theme.Padding(price, 0, 10)
+	Theme.Stroke(price, Color3.new(1, 1, 1), 2)
+
+	Theme.Text(card, {
+		Position = UDim2.fromOffset(10, 130),
+		Size = UDim2.new(1, -20, 0, 24),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = 17,
+		Text = item.Icon .. " " .. item.DisplayName,
+	})
+	Theme.Text(card, {
+		Position = UDim2.fromOffset(10, 160),
+		Size = UDim2.new(1, -20, 0, 50),
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextWrapped = true,
+		Font = Theme.Fonts.Body,
+		TextSize = 13,
+		TextColor3 = Theme.Colors.Muted,
+		Text = item.Description,
+	})
+
+	card.Activated:Connect(function()
+		clearSelection()
+		stopPlacing()
+		dock.Visible = false
+		BuildController.Start(item, {
+			SetHint = setHint,
+			Open = function(controls: string)
+				hintControls.Text = controls
+				local rotateButton = hintBar:FindFirstChild("Rotate", true) :: TextButton
+				rotateButton.Visible = false
+				hintBar.Visible = true
+			end,
+			Close = function()
+				hintBar.Visible = false
+				dock.Visible = decorMode
+			end,
+		})
 	end)
 end
 
@@ -631,6 +834,13 @@ local function buildDock()
 			setSectionOpen(id, false)
 		end
 	end)
+	cutawayButton = Theme.Button(topBar, "", "primary", UDim2.fromOffset(170, 36))
+	cutawayButton.Position = UDim2.fromOffset(236, 0)
+	cutawayButton.TextSize = 15
+	cutawayButton.Activated:Connect(function()
+		cutaway = not cutaway
+		applyView()
+	end)
 	local close = Theme.Button(topBar, "X", "danger", UDim2.fromOffset(40, 40))
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.new(1, 0, 0, -2)
@@ -663,9 +873,13 @@ local function buildDock()
 
 	for index, category in Furniture.Categories do
 		local items = {}
-		for _, def in Furniture.List do
-			if def.Category == category.Id then
-				table.insert(items, def)
+		if category.Id == "Build" then
+			items = BuildConfig.Items
+		else
+			for _, def in Furniture.List do
+				if def.Category == category.Id and not def.Hidden then
+					table.insert(items, def)
+				end
 			end
 		end
 
@@ -717,7 +931,11 @@ local function buildDock()
 		grid.SortOrder = Enum.SortOrder.LayoutOrder
 		grid.Parent = body
 		for _, def in items do
-			makeItemCard(def, body)
+			if category.Id == "Build" then
+				makeBuildCard(def, body)
+			else
+				makeItemCard(def, body)
+			end
 		end
 
 		sections[category.Id] = { Header = header, Content = body, Arrow = arrow, Open = true }
@@ -759,7 +977,7 @@ local function buildHintBar()
 		TextSize = 18,
 		Text = "",
 	})
-	Theme.Text(hintBar, {
+	hintControls = Theme.Text(hintBar, {
 		Position = UDim2.fromOffset(16, 36),
 		Size = UDim2.new(1, -32, 0, 18),
 		Font = Theme.Fonts.Body,
@@ -789,7 +1007,10 @@ local function buildHintBar()
 	end)
 	local cancel = Theme.Button(buttons, "ยกเลิก (Q)", "danger", UDim2.fromOffset(120, 30))
 	cancel.TextSize = 15
-	cancel.Activated:Connect(stopPlacing)
+	cancel.Activated:Connect(function()
+		BuildController.Stop()
+		stopPlacing()
+	end)
 end
 
 local function buildContextPanel()
@@ -824,7 +1045,7 @@ local function buildContextPanel()
 	row.Padding = UDim.new(0, 8)
 	row.Parent = buttons
 
-	local moveButton = Theme.Button(buttons, "✋ ย้าย", "primary", UDim2.fromOffset(120, 40))
+	moveButton = Theme.Button(buttons, "✋ ย้าย", "primary", UDim2.fromOffset(120, 40))
 	moveButton.Activated:Connect(function()
 		if selected then
 			local s = selected
@@ -845,8 +1066,16 @@ local function buildContextPanel()
 			return
 		end
 		local id = selected.Id
+		local isWall = selected.IsWall
 		clearSelection()
-		local ok, message = invoke("Remove", id)
+		local ok, message
+		if isWall then
+			local remote = Remotes:WaitForChild("BuildAction") :: RemoteFunction
+			local okCall, a, b = pcall(remote.InvokeServer, remote, "RemoveWall", id)
+			ok, message = okCall and a == true, if okCall then tostring(b) else "เชื่อมต่อ server ไม่สำเร็จ ลองใหม่"
+		else
+			ok, message = invoke("Remove", id)
+		end
 		NotificationController:Show(message, if ok then "success" else "error")
 		task.delay(0.2, updateCount)
 	end)
@@ -869,6 +1098,7 @@ function DecorController:Start()
 	buildDock()
 	buildHintBar()
 	buildContextPanel()
+	applyView()
 
 	local _, setActive = HudController:AddButton(2, "Decor", "ตกแต่ง", Enum.KeyCode.B, Color3.fromRGB(53, 168, 77), function()
 		setDecorMode(not decorMode)
@@ -890,10 +1120,16 @@ function DecorController:Start()
 			if gameProcessed then
 				return -- คลิกโดน UI
 			end
-			if placing then
+			if BuildController.IsActive() then
+				BuildController.MouseDown()
+			elseif placing then
 				confirmPlacement()
 			else
 				trySelectUnderMouse()
+			end
+		elseif not gameProcessed and BuildController.IsActive() then
+			if input.KeyCode == Enum.KeyCode.Q or input.KeyCode == Enum.KeyCode.X then
+				BuildController.Stop()
 			end
 		elseif not gameProcessed and placing then
 			if input.KeyCode == Enum.KeyCode.R and placing.Def.Surface == "Floor" then
@@ -904,8 +1140,15 @@ function DecorController:Start()
 		end
 	end)
 
+	UserInputService.InputEnded:Connect(function(input)
+		if decorMode and input.UserInputType == Enum.UserInputType.MouseButton1 and BuildController.IsActive() then
+			BuildController.MouseUp()
+		end
+	end)
+
 	-- ตายแล้วเกิดใหม่: ยกเลิกการวางค้าง
 	player.CharacterAdded:Connect(function()
+		BuildController.Stop()
 		stopPlacing()
 	end)
 end

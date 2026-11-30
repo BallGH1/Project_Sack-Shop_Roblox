@@ -1,93 +1,84 @@
--- PlacementRules: กติกาการวางของตกแต่ง ใช้ร่วมกันทั้ง client (เงาสีเขียว/แดง) และ server (ตัดสินจริง)
+-- PlacementRules: กติกาการวางของตกแต่งและผนัง ใช้ร่วมกันทั้ง client (เงาเขียว/แดง) และ server (ตัดสินจริง)
 --
--- ร้านแต่ละล็อตต้องมี (ShopBuilder สร้างให้ใน Fixtures):
---   BuildArea                                  กล่องแบนครอบพื้นในร้าน (ผิวล่าง = พื้น)
---   BuildWallBack / BuildWallLeft / BuildWallRight แผ่นบางแปะผนังด้านใน: -Z ของ part หันเข้าในร้าน, +Z แนบผนัง
---   (ค้นหาเฉพาะในโฟลเดอร์ Fixtures เท่านั้น — ผนังจริงของร้านอยู่ใน Building และอาจชื่อคล้ายกัน)
---   NoBuild*                        พื้นที่ห้ามวางของบนพื้น (ทางเข้า, โซนเปิดกระสอบ, คิวจ่ายเงิน ฯลฯ)
+-- ตำแหน่งที่ส่งไป server ไม่ใช่ CFrame แต่เป็นค่าเทียบกับแปลง (server คำนวณ CFrame เอง กันโกง):
+--   ของวางพื้น : { X, Z, Rot }           X/Z = ตำแหน่ง local ของแปลง (ดู ShopGrid), Rot = 0..3 (หมุนทีละ 90°)
+--   ของติดผนัง : { Wall, Side, U, V }    Wall = key ของขอบผนัง, Side = ±1 (ฝั่งไหนของผนัง)
+--                                         U = แนวนอนตามผนัง, V = ความสูงกลางชิ้นจากพื้นในร้าน
 --
--- ตำแหน่งที่ส่งไป server ไม่ใช่ CFrame แต่เป็นค่าบนพื้นผิว (ให้ server คำนวณ CFrame เอง กันโกง):
---   พื้น : { X, Z, Rot }    X/Z = ตำแหน่งเทียบกับ BuildArea, Rot = 0..3 (หมุนทีละ 90°)
---   ผนัง : { Wall, U, V }   U = แนวนอนตามผนัง, V = แนวตั้ง (เทียบกับกึ่งกลางแผ่นผนัง)
+-- กติกา:
+--   ของวางพื้น  ทุกส่วนต้องอยู่บนช่องที่เป็นเจ้าของ ไม่ทับผนัง/ช่องประตู/ของอื่น
+--   ของติดผนัง  ต้องติดผนังเต็ม (Kind = Wall) ของร้านเรา ฝั่งไหนก็ได้ (ป้ายหน้าร้านติดด้านนอกได้) ไม่เลยขอบผนัง
+--   ผนัง        ขอบต้องติดช่องที่เป็นเจ้าของอย่างน้อย 1 ฝั่ง ไม่ทับของ
+
+local Shared = script.Parent.Parent
+local BuildConfig = require(Shared.Config.BuildConfig)
+local ShopGrid = require(script.Parent.ShopGrid)
 
 local PlacementRules = {}
 
 PlacementRules.Grid = 0.5
-PlacementRules.WallNames = { "BuildWallBack", "BuildWallLeft", "BuildWallRight" }
--- ชื่อเก่าที่เคยบันทึกไว้ในข้อมูลผู้เล่น (ก่อนแก้บั๊กชื่อชนกับผนังจริง)
-local LEGACY_WALL_NAMES = { WallBack = "BuildWallBack", WallLeft = "BuildWallLeft", WallRight = "BuildWallRight" }
+
+local FLOOR_TOP = BuildConfig.FloorTop
+local T = BuildConfig.WallThickness
+local CELL = BuildConfig.CellSize
+local TOP = BuildConfig.FloorTop + BuildConfig.WallHeight
+local POST_CLEAR = BuildConfig.PostSize / 2
 
 local function snap(value: number): number
 	return math.round(value / PlacementRules.Grid) * PlacementRules.Grid
 end
 PlacementRules.Snap = snap
 
-local function getFixtures(plot: Instance): Instance?
-	return plot:FindFirstChild("Fixtures")
-end
-
-function PlacementRules.GetBuildArea(plot: Instance): BasePart?
-	local fixtures = getFixtures(plot)
-	local area = fixtures and fixtures:FindFirstChild("BuildArea")
-	return if area and area:IsA("BasePart") then area else nil
-end
-
-function PlacementRules.GetWall(plot: Instance, name: any): BasePart?
-	if type(name) ~= "string" then
-		return nil
-	end
-	name = LEGACY_WALL_NAMES[name] or name
-	if not table.find(PlacementRules.WallNames, name) then
-		return nil
-	end
-	local fixtures = getFixtures(plot)
-	local wall = fixtures and fixtures:FindFirstChild(name)
-	return if wall and wall:IsA("BasePart") then wall else nil
-end
-
-function PlacementRules.GetWalls(plot: Instance): { BasePart }
-	local walls = {}
-	for _, name in PlacementRules.WallNames do
-		local wall = PlacementRules.GetWall(plot, name)
-		if wall then
-			table.insert(walls, wall)
-		end
-	end
-	return walls
+local function isFinite(n: any): boolean
+	return type(n) == "number" and n == n and math.abs(n) < 1000
 end
 
 -- ความสูงพื้นในร้าน (world Y)
-function PlacementRules.FloorY(area: BasePart): number
-	return area.Position.Y - area.Size.Y / 2
+function PlacementRules.FloorY(plot: Instance): number?
+	local frame = ShopGrid.GetFrame(plot)
+	return if frame then frame.Y + FLOOR_TOP else nil
 end
 
-function PlacementRules.FloorCFrame(area: BasePart, def, x: number, z: number, rot: number): CFrame
-	return area.CFrame * CFrame.new(snap(x), -area.Size.Y / 2 + def.Size.Y / 2, snap(z)) * CFrame.Angles(0, (rot % 4) * math.pi / 2, 0)
-end
-
-function PlacementRules.WallCFrame(wall: BasePart, def, u: number, v: number): CFrame
-	-- ด้านหลังของกรอบแนบผนังพอดี (ผิว +Z ของแผ่นผนัง)
-	return wall.CFrame * CFrame.new(snap(u), snap(v), wall.Size.Z / 2 - def.Size.Z / 2)
-end
-
--- คำนวณ CFrame จากข้อมูลที่บันทึกไว้ คืน (CFrame, wall?) หรือ nil ถ้าใช้ไม่ได้
-function PlacementRules.ResolveEntry(plot: Instance, def, entry): (CFrame?, BasePart?)
-	if def.Surface == "Floor" then
-		local area = PlacementRules.GetBuildArea(plot)
-		if not area or type(entry.X) ~= "number" or type(entry.Z) ~= "number" or type(entry.Rot) ~= "number" then
-			return nil
-		end
-		return PlacementRules.FloorCFrame(area, def, entry.X, entry.Z, entry.Rot), nil
-	end
-	local wall = PlacementRules.GetWall(plot, entry.Wall)
-	if not wall or type(entry.U) ~= "number" or type(entry.V) ~= "number" then
+-- กรอบของผนังที่หันไปฝั่ง side: -Z ของ CFrame ชี้ออกจากผนัง, X = แนวผนัง, Y = 0 ที่พื้นในร้าน
+function PlacementRules.WallFaceFrame(plot: Instance, key: string, side: number): CFrame?
+	local frame = ShopGrid.GetFrame(plot)
+	local edge = ShopGrid.EdgeCFrame(key)
+	if not (frame and edge) then
 		return nil
 	end
-	return PlacementRules.WallCFrame(wall, def, entry.U, entry.V), wall
+	local turn = if side > 0 then CFrame.Angles(0, math.pi, 0) else CFrame.identity
+	return frame * edge * turn * CFrame.new(0, FLOOR_TOP, 0)
 end
 
-local function isFinite(n: any): boolean
-	return type(n) == "number" and n == n and math.abs(n) < 1000
+function PlacementRules.FloorCFrame(plot: Instance, def, x: number, z: number, rot: number): CFrame?
+	local frame = ShopGrid.GetFrame(plot)
+	if not frame then
+		return nil
+	end
+	return frame * CFrame.new(snap(x), FLOOR_TOP + def.Size.Y / 2, snap(z)) * CFrame.Angles(0, (rot % 4) * math.pi / 2, 0)
+end
+
+function PlacementRules.WallCFrame(plot: Instance, def, key: string, side: number, u: number, v: number): CFrame?
+	local face = PlacementRules.WallFaceFrame(plot, key, side)
+	if not face then
+		return nil
+	end
+	-- ด้านหลังชิ้น (+Z) แนบผิวผนังพอดี
+	return face * CFrame.new(snap(u), snap(v), -(T / 2 + def.Size.Z / 2))
+end
+
+-- คำนวณ CFrame จากข้อมูลที่บันทึกไว้ คืน CFrame หรือ nil ถ้าใช้ไม่ได้
+function PlacementRules.ResolveEntry(plot: Instance, def, entry): CFrame?
+	if def.Surface == "Floor" then
+		if type(entry.X) ~= "number" or type(entry.Z) ~= "number" or type(entry.Rot) ~= "number" then
+			return nil
+		end
+		return PlacementRules.FloorCFrame(plot, def, entry.X, entry.Z, entry.Rot)
+	end
+	if not ShopGrid.ParseEdge(entry.Wall) or type(entry.U) ~= "number" or type(entry.V) ~= "number" then
+		return nil
+	end
+	return PlacementRules.WallCFrame(plot, def, entry.Wall, if entry.Side == 1 then 1 else -1, entry.U, entry.V)
 end
 
 -- ตรวจ/ทำความสะอาดข้อมูลตำแหน่งที่ client ส่งมา คืน entry ใหม่ หรือ nil
@@ -101,88 +92,155 @@ function PlacementRules.Sanitize(def, payload: any)
 		end
 		return { Type = def.Id, X = snap(payload.X), Z = snap(payload.Z), Rot = math.floor(payload.Rot) % 4 }
 	end
-	if not (PlacementRules.GetWallName(payload.Wall) and isFinite(payload.U) and isFinite(payload.V)) then
+	if not (ShopGrid.ParseEdge(payload.Wall) and (payload.Side == 1 or payload.Side == -1) and isFinite(payload.U) and isFinite(payload.V)) then
 		return nil
 	end
-	return { Type = def.Id, Wall = PlacementRules.GetWallName(payload.Wall), U = snap(payload.U), V = snap(payload.V) }
+	return { Type = def.Id, Wall = payload.Wall, Side = payload.Side, U = snap(payload.U), V = snap(payload.V) }
 end
 
-function PlacementRules.GetWallName(name: any): string?
-	if type(name) ~= "string" then
-		return nil
-	end
-	name = LEGACY_WALL_NAMES[name] or name
-	return if table.find(PlacementRules.WallNames, name) then name else nil
-end
-
--- ตรวจว่าวางได้ไหม: ต้องอยู่ในพื้นที่ร้าน/บนผนัง และไม่ทับของอื่น
--- ignore = โมเดลตัวเองตอนย้าย (ไม่นับว่าทับ)
-function PlacementRules.Validate(plot: Instance, def, cframe: CFrame, ignore: Instance?, wall: BasePart?): (boolean, string?)
-	local half = def.Size / 2
-	if def.Surface == "Floor" then
-		local area = PlacementRules.GetBuildArea(plot)
-		if not area then
-			return false, "ร้านนี้วางของไม่ได้"
-		end
-		for _, sx in { -1, 1 } do
-			for _, sz in { -1, 1 } do
-				local corner = area.CFrame:PointToObjectSpace(cframe * Vector3.new(sx * half.X, 0, sz * half.Z))
-				if math.abs(corner.X) > area.Size.X / 2 + 0.01 or math.abs(corner.Z) > area.Size.Z / 2 + 0.01 then
-					return false, "ต้องวางภายในร้าน"
-				end
-			end
-		end
-	else
-		if not wall then
-			return false, "ต้องวางบนผนังในร้าน"
-		end
-		for _, sx in { -1, 1 } do
-			for _, sy in { -1, 1 } do
-				local corner = wall.CFrame:PointToObjectSpace(cframe * Vector3.new(sx * half.X, sy * half.Y, 0))
-				if math.abs(corner.X) > wall.Size.X / 2 + 0.01 or math.abs(corner.Y) > wall.Size.Y / 2 + 0.01 then
-					return false, "เลยขอบผนัง"
-				end
-			end
-		end
-		-- กันพลาดทุกกรณี: ตัวกรอบต้องอยู่เหนือพื้นที่ในร้าน (ด้านในผนัง) เท่านั้น
-		local area = PlacementRules.GetBuildArea(plot)
-		if not area then
-			return false, "ร้านนี้วางของไม่ได้"
-		end
-		local center = area.CFrame:PointToObjectSpace(cframe.Position)
-		if math.abs(center.X) > area.Size.X / 2 + 0.6 or math.abs(center.Z) > area.Size.Z / 2 + 0.6 then
-			return false, "ต้องติดผนังด้านในร้าน"
-		end
-	end
-
-	-- ทับของอื่นไหม (ของตกแต่งร้านเดิม, ของที่วางแล้ว, พื้นที่ห้ามวาง)
-	local include = {}
-	for _, name in { "Props", "Furniture" } do
+local function folders(plot: Instance, names: { string }): { Instance }
+	local list = {}
+	for _, name in names do
 		local container = plot:FindFirstChild(name)
 		if container then
-			table.insert(include, container)
+			table.insert(list, container)
 		end
 	end
-	if def.Surface == "Floor" then
-		local fixtures = plot:FindFirstChild("Fixtures")
-		if fixtures then
-			for _, child in fixtures:GetChildren() do
-				if child.Name:sub(1, 7) == "NoBuild" then
-					table.insert(include, child)
-				end
-			end
-		end
+	return list
+end
+
+-- ของที่ทับกล่องนี้ (ไม่นับ ignore) คืนชิ้นแรกที่เจอ
+local function firstOverlap(cframe: CFrame, size: Vector3, include: { Instance }, ignore: Instance?): BasePart?
+	if #include == 0 then
+		return nil
 	end
 	local params = OverlapParams.new()
 	params.FilterType = Enum.RaycastFilterType.Include
 	params.FilterDescendantsInstances = include
 	local shrink = Vector3.new(0.1, 0.1, 0.1)
-	for _, hit in workspace:GetPartBoundsInBox(cframe, def.Size - shrink, params) do
+	for _, hit in workspace:GetPartBoundsInBox(cframe, size - shrink, params) do
 		if not (ignore and hit:IsDescendantOf(ignore)) then
-			if hit.Name:sub(1, 7) == "NoBuild" then
-				return false, "ตรงนี้ต้องเว้นไว้ให้ลูกค้าเดิน"
+			return hit
+		end
+	end
+	return nil
+end
+
+local function overlapReason(hit: BasePart): string
+	if hit.Name == "DoorClear" then
+		return "ตรงนี้ต้องเว้นทางเข้าประตู"
+	end
+	local walls = hit:FindFirstAncestor("Walls")
+	if walls then
+		return "ทับผนังอยู่"
+	end
+	return "ทับของอื่นอยู่"
+end
+
+-- ตรวจว่าวางของตกแต่งได้ไหม: entry = ข้อมูลตำแหน่ง (ผ่าน Sanitize แล้ว), ignore = โมเดลตัวเองตอนย้าย
+function PlacementRules.Validate(plot: Instance, def, entry, cframe: CFrame, ignore: Instance?): (boolean, string?)
+	if def.Surface == "Floor" then
+		local hx, hz = def.Size.X / 2, def.Size.Z / 2
+		if entry.Rot % 2 == 1 then
+			hx, hz = hz, hx
+		end
+		local c0x, c0z = ShopGrid.CellAt(entry.X - hx + 0.01, entry.Z - hz + 0.01)
+		local c1x, c1z = ShopGrid.CellAt(entry.X + hx - 0.01, entry.Z + hz - 0.01)
+		for cx = c0x, c1x do
+			for cz = c0z, c1z do
+				if not ShopGrid.Owns(plot, cx, cz) then
+					return false, "ต้องวางบนที่ดินของร้าน (ซื้อที่เพิ่มได้ในหมวดก่อสร้าง)"
+				end
 			end
-			return false, "ทับของอื่นอยู่"
+		end
+		local hit = firstOverlap(cframe, def.Size, folders(plot, { "Furniture", "Walls" }), ignore)
+		if hit then
+			return false, overlapReason(hit)
+		end
+		return true, nil
+	end
+
+	-- ติดผนัง
+	local wall = ShopGrid.GetWall(plot, entry.Wall)
+	if not wall then
+		return false, "ต้องติดบนผนังของร้าน"
+	end
+	if wall:GetAttribute("Kind") ~= "Wall" then
+		return false, "ติดได้เฉพาะผนังเต็ม (ไม่ใช่ประตู/หน้าต่าง)"
+	end
+	if math.abs(entry.U) + def.Size.X / 2 > CELL / 2 - POST_CLEAR + 0.01 then
+		return false, "เลยขอบผนัง"
+	end
+	if entry.V - def.Size.Y / 2 < 0.3 - 0.01 or entry.V + def.Size.Y / 2 > BuildConfig.WallHeight - 0.2 + 0.01 then
+		return false, "เลยขอบผนัง"
+	end
+	local hit = firstOverlap(cframe, def.Size, folders(plot, { "Furniture" }), ignore)
+	if hit then
+		return false, overlapReason(hit)
+	end
+	return true, nil
+end
+
+-- ของที่ติดอยู่บนผนังช่วงนี้ (อ่านจาก attribute WallKey ของโมเดล)
+function PlacementRules.ItemsOnWall(plot: Instance, key: string): { Model }
+	local list = {}
+	local folder = plot:FindFirstChild("Furniture")
+	if folder then
+		for _, model in folder:GetChildren() do
+			if model:IsA("Model") and model:GetAttribute("WallKey") == key then
+				table.insert(list, model)
+			end
+		end
+	end
+	return list
+end
+
+-- กล่องของผนัง 1 ช่วง (world) สำหรับตรวจทับของ
+function PlacementRules.SegmentBox(plot: Instance, key: string): (CFrame?, Vector3)
+	local frame = ShopGrid.GetFrame(plot)
+	local edge = ShopGrid.EdgeCFrame(key)
+	if not (frame and edge) then
+		return nil, Vector3.zero
+	end
+	return frame * edge * CFrame.new(0, TOP / 2, 0), Vector3.new(CELL - 0.2, TOP, T)
+end
+
+-- ตรวจว่าวางผนังชนิด kind ที่ขอบนี้ได้ไหม (ถ้ามีผนังชนิดอื่นอยู่แล้ว = เปลี่ยนชนิด)
+function PlacementRules.ValidateEdge(plot: Instance, key: string, kind: string): (boolean, string?)
+	if not ShopGrid.ParseEdge(key) then
+		return false, "ตำแหน่งไม่ถูกต้อง"
+	end
+	local ax, az = ShopGrid.EdgeSideCell(key, -1)
+	local bx, bz = ShopGrid.EdgeSideCell(key, 1)
+	local ownsA = ax ~= nil and ShopGrid.Owns(plot, ax :: number, az :: number)
+	local ownsB = bx ~= nil and ShopGrid.Owns(plot, bx :: number, bz :: number)
+	if not (ownsA or ownsB) then
+		return false, "ต้องสร้างติดกับที่ดินของร้าน"
+	end
+	local existing = ShopGrid.GetWall(plot, key)
+	if existing then
+		if existing:GetAttribute("Kind") == kind then
+			return false, "มีอยู่แล้ว"
+		end
+		if #PlacementRules.ItemsOnWall(plot, key) > 0 then
+			return false, "เอาของที่ติดผนังนี้ออกก่อน"
+		end
+	end
+	local furniture = folders(plot, { "Furniture" })
+	local box, size = PlacementRules.SegmentBox(plot, key)
+	if box then
+		local hit = firstOverlap(box, size, furniture, nil)
+		if hit then
+			return false, "มีของขวางอยู่"
+		end
+	end
+	local opening = BuildConfig.Doors[kind]
+	if opening then
+		local frame = ShopGrid.GetFrame(plot) :: CFrame
+		local edge = ShopGrid.EdgeCFrame(key) :: CFrame
+		local clear = frame * edge * CFrame.new(0, FLOOR_TOP + opening.Height / 2, 0)
+		if firstOverlap(clear, Vector3.new(opening.Width - 0.4, opening.Height, 6), furniture, nil) then
+			return false, "มีของขวางทางเข้าประตู"
 		end
 	end
 	return true, nil

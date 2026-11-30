@@ -40,12 +40,12 @@ rojo serve                                   # เปิดค้างไว้
 - [x] Phase 1 ข้อ 5 — เปิดกระสอบ → สุ่มเสื้อ + คลังเสื้อ + หน้าอัตราสุ่ม (`SackOpenService`, `InventoryService`, `ShirtGenerator`)
 - [x] Phase 1 ข้อ 6 — วางขาย + ตั้งราคา + NPC หยิบเสื้อไปจ่ายที่เคาน์เตอร์ + กดคิดเงิน (`ShopService`, `NPCService`, `DisplayController`)
 - [x] ตกแต่งร้าน: ราวตากผ้า / ตู้โชว์ / กรอบรูป วางได้อิสระ ย้าย/ขายคืนได้ (`DecorService`, `DecorController`, `PlacementRules`)
+- [x] ก่อสร้างร้าน: ซื้อที่ดินทีละช่อง 10x10 · ลากผนัง/ประตู/ประตูใหญ่/หน้าต่าง · มุงหลังคา · ทาสี/เปลี่ยนวัสดุ ผนัง-พื้น-หลังคา · กันวางของปิดทางลูกค้าไปเคาน์เตอร์ (`BuildService`, `BuildController`, `Shared/Building/*`, `Config/BuildConfig`)
+- [x] ของแต่งร้าน 16 ชิ้น (ของจากแมพ = `ReplicatedStorage.FurnitureModels` สร้างด้วย `ServerStorage.MapTools.DecorImport` ใน place ไม่ได้อยู่ใน git)
 - [x] UI ใหม่ทั้งชุด (`UI/Theme`, `HudController`)
 - [ ] อนาคต — จ้างพนักงานแคชเชียร์ (เรียก `NPCService:CheckoutNext` อัตโนมัติ)
 
 ## TODO สำคัญ
-
-- [ ] **กลับมาลงรายละเอียดร้านเริ่มต้น** (`src/server/Modules/ShopBuilder.luau`) — ตอนนี้เป็นแบบร่างเพิงสังกะสีโทรม ๆ
 
 - [ ] **เปลี่ยน DataService ไปใช้ ProfileStore ก่อนเริ่มทำระบบเทรด (Phase 3 ข้อ 12)**
   — ตอนนี้ใช้ session lock ที่เขียนเอง ซึ่งพอสำหรับช่วงพัฒนา แต่ระบบเทรดเสี่ยงของเบิ้ล ต้องใช้ตัวที่ผ่านการทดสอบมาแล้ว

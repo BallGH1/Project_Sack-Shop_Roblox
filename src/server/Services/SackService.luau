@@ -548,15 +548,14 @@ local function restorePendingSacks(player: Player)
 	if not data then
 		return
 	end
-	local plot
-	for _ = 1, 100 do
-		plot = PlotService:GetPlot(player)
-		if plot or player.Parent == nil then
-			break
-		end
-		task.wait(0.1)
-	end
+	local plot = PlotService:WaitForPlot(player) -- ผู้เล่นเลือกแปลงจากหน้าเมนูก่อน
+	-- กรอบวางกระสอบเป็นของตกแต่ง (DecorService วางให้หลังเลือกแปลง) รอสักครู่
 	local zone = plot and getSackZone(plot)
+	local deadline = os.clock() + 15
+	while plot and not zone and player.Parent and os.clock() < deadline do
+		task.wait(0.2)
+		zone = getSackZone(plot)
+	end
 	if not zone or player.Parent == nil then
 		return
 	end
@@ -662,6 +661,20 @@ function SackService:ConsumePlacedSack(player: Player, sack: Sack): boolean
 	end
 	destroySack(sack)
 	return true
+end
+
+-- กรอบวางกระสอบถูกย้าย → ย้ายกระสอบที่วางรอเปิดตามไป
+function SackService:RepositionPlaced(player: Player)
+	local plot = PlotService:GetPlot(player)
+	local zone = plot and getSackZone(plot)
+	if not zone then
+		return
+	end
+	for _, sack in sacks do
+		if sack.State == "Placed" and sack.Owner == player and sack.PlaceIndex then
+			positionInZone(sack, zone, sack.PlaceIndex)
+		end
+	end
 end
 
 function SackService:GetPlacedSacks(player: Player): { Sack }

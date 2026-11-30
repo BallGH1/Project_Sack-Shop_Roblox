@@ -13,7 +13,10 @@ local UIIcons: { [string]: Icon } = {
 	CatCases = { Id = 108712082896366, Emoji = "🗄️", File = "cat_cases" },
 	CatWall = { Id = 105592850094521, Emoji = "🖼️", File = "cat_wall" },
 	CatCounter = { Id = 0, Emoji = "🧾", File = "cat_counter" }, -- ยังไม่มีไฟล์รูป ใช้อิโมจิไปก่อน
+	CatBuild = { Id = 0, Emoji = "🏗️", File = "cat_build" },
+	CatDecor = { Id = 0, Emoji = "🌿", File = "cat_decor" },
 	CatMachines = { Id = 0, Emoji = "🧼", File = "cat_machines" },
+	Sound = { Id = 0, Emoji = "🎵", File = "hud_sound" }, -- ปุ่มตั้งค่าเสียง (MenuController) ยังไม่มีไฟล์รูป
 }
 
 return UIIcons

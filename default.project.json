@@ -37,6 +37,15 @@
         },
         "SewAction": {
           "$className": "RemoteFunction"
+        },
+        "PlotAction": {
+          "$className": "RemoteFunction"
+        },
+        "BuildAction": {
+          "$className": "RemoteFunction"
+        },
+        "SaveSettings": {
+          "$className": "RemoteEvent"
         }
       }
     },

@@ -1,14 +1,13 @@
--- PlotService: แจกล็อตร้าน 6 ล็อตให้ผู้เล่นตอนเข้าเกม และคืนล็อตตอนออก
+-- PlotService: ล็อตร้าน 6 ล็อต ผู้เล่นเลือกเองจากหน้าเมนูตอนเข้าเกม (Remotes.PlotAction "Claim") และคืนล็อตตอนออก
+--   ก่อนเลือก GetPlot(player) = nil → ระบบที่ต้องใช้ร้านให้รอด้วย PlotService:WaitForPlot(player)
+--   ข้อมูลผู้เล่นจำแปลงล่าสุดไว้ (Data.LastPlotId / player attribute "LastPlotId") ให้เมนูเลือกไว้ก่อน
 --
--- โครงสร้างที่ต้องมีใน Workspace (สร้างเองใน Studio หรือปล่อยให้ระบบสร้างล็อตชั่วคราวให้):
---   Workspace
---     Plots (Folder)
---       Plot1 (Model)  ... Plot6
---         Base        (Part)  พื้นร้าน = PrimaryPart
---         SpawnPoint  (Part)  จุดที่ผู้เล่นเกิด หน้าตรงของ part (-Z) คือทิศที่ผู้เล่นหันหน้า
---         Sign        (Part, ไม่บังคับ)
---           SignGui (SurfaceGui)
---             OwnerLabel (TextLabel)
+-- แปลงสร้างตอนเริ่มเซิร์ฟจาก Workspace.PlotLocations/PlotLocation1..N (กรอบในแมพ 160x160):
+--   Workspace.Plots.Plot<N> (Model)
+--     Base        (Part)  กรอบแปลงล่องหน = PrimaryPart (ShopGrid ใช้เป็นจุดอ้างอิง)
+--     SpawnPoint  (Part)  จุดเกิดหลังประตูหน้า หน้าตรงของ part (-Z) คือทิศที่ผู้เล่นหันหน้า
+--     Fixtures/NpcSpawn   จุดเกิดลูกค้า NPC บนทางเท้าหน้าแปลง
+--     Cells / Walls / Posts / Furniture  (BuildService / DecorService ใส่ของตามข้อมูลเจ้าของ)
 --
 -- ข้อมูลที่ระบบอื่นใช้ได้:
 --   plot:GetAttribute("PlotId")        -> 1..6
@@ -16,11 +15,12 @@
 --   player:GetAttribute("PlotId")      -> ล็อตของผู้เล่น (client ก็อ่านได้)
 
 local Players = game:GetService("Players")
-local ServerStorage = game:GetService("ServerStorage")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
-local ShopBuilder = require(script.Parent.Parent.Modules.ShopBuilder)
+local DataService = require(script.Parent.DataService)
+local BuildConfig = require(ReplicatedStorage.Shared.Config.BuildConfig)
+local ShopGrid = require(ReplicatedStorage.Shared.Building.ShopGrid)
 local Ground = require(script.Parent.Parent.Modules.Ground)
 
 local PlotService = {}
@@ -37,101 +37,34 @@ PlotService.PlotAssigned = plotAssignedEvent.Event
 PlotService.PlotReleased = plotReleasedEvent.Event
 
 ---------------------------------------------------------------------
--- ร้านเริ่มต้นสร้างด้วยโค้ด (ShopBuilder) ถ้ายังไม่มี Workspace.Plots ที่ทำเองใน Studio
+-- สร้างแปลง (โครงเปล่า) ตาม Workspace.PlotLocations
+--   ตัวร้านไม่ได้มากับแปลงแล้ว: พื้น/ผนังสร้างจากข้อมูลผู้เล่น (BuildService) ของตกแต่ง (DecorService)
 ---------------------------------------------------------------------
 
--- ของเก่าที่ตอนนี้กลายเป็นของตกแต่ง (เคาน์เตอร์พาเลท + ราวท่อเหล็กเก่า ย้าย/เก็บได้) → ลบของติดร้านเดิมทิ้ง
-local LEGACY_NAMES = {
-	-- Fixtures เดิม
-	RackSlots = true,
-	Register = true,
-	CheckoutSpot1 = true,
-	CheckoutSpot2 = true,
-	CashierSpot = true,
-	NpcBrowse = true,
-	NoBuildCheckout = true,
-	NoBuildCashier = true,
-	NoBuildRackAisle = true,
-	-- Props เดิม (ตัวเคาน์เตอร์ / ราว)
-	OldRack = true,
-	PalletLow = true,
-	PalletHigh = true,
-	CounterTop = true,
-	CashBox = true,
-}
-
-local TAPE_COLOR = Color3.fromRGB(230, 190, 40)
-
--- กรอบเทปเหลืองรอบโซนเปิดกระสอบ: สร้างใหม่จากขนาด SackOpenZone ให้ต่อกันเป็นสี่เหลี่ยมเรียบร้อย
-local function buildSackZoneFrame(plot: Instance)
-	local zone = plot:FindFirstChild("SackOpenZone", true)
-	if not (zone and zone:IsA("BasePart")) then
-		return
-	end
-	local parent = zone.Parent :: Instance
-	for _, child in parent:GetChildren() do
-		if child.Name == "Tape" or child.Name == "SackZoneFrame" then
-			child:Destroy() -- เทปแบบเก่า (ขาด ๆ ไม่ต่อกัน)
-		end
-	end
-	local frame = Instance.new("Model")
-	frame.Name = "SackZoneFrame"
-	frame.Parent = parent
-
-	local size = zone.Size
-	local floor = zone.CFrame * CFrame.new(0, -size.Y / 2, 0) -- ผิวพื้นใต้โซน
-	local width, height = 0.5, 0.06
-	local function strip(name: string, stripSize: Vector3, offset: Vector3, transparency: number?)
-		local p = Instance.new("Part")
-		p.Name = name
-		p.Anchored = true
-		p.CanCollide = false
-		p.CanQuery = false
-		p.CanTouch = false
-		p.CastShadow = false
-		p.Material = Enum.Material.SmoothPlastic
-		p.Color = TAPE_COLOR
-		p.Transparency = transparency or 0
-		p.TopSurface = Enum.SurfaceType.Smooth
-		p.BottomSurface = Enum.SurfaceType.Smooth
-		p.Size = stripSize
-		p.CFrame = floor * CFrame.new(offset + Vector3.new(0, stripSize.Y / 2, 0))
-		p.Parent = frame
-	end
-	local hx, hz = size.X / 2 - width / 2, size.Z / 2 - width / 2
-	strip("TapeFront", Vector3.new(size.X, height, width), Vector3.new(0, 0, -hz))
-	strip("TapeBack", Vector3.new(size.X, height, width), Vector3.new(0, 0, hz))
-	strip("TapeLeft", Vector3.new(width, height, size.Z - width * 2), Vector3.new(-hx, 0, 0))
-	strip("TapeRight", Vector3.new(width, height, size.Z - width * 2), Vector3.new(hx, 0, 0))
-	-- พื้นโปร่ง ๆ ในกรอบ ให้มองออกว่าเป็นโซน
-	strip("ZoneFill", Vector3.new(size.X - width * 2, height / 2, size.Z - width * 2), Vector3.zero, 0.85)
+local function newFolder(name: string, parent: Instance): Folder
+	local folder = Instance.new("Folder")
+	folder.Name = name
+	folder.Parent = parent
+	return folder
 end
 
--- ล้างของที่ระบบสร้างตอนเล่น (เผื่อ copy ร้านมาจากตอนกด Play): ปุ่มกด, เสื้อบนราว, ของตกแต่งของผู้เล่น
--- ระบบจะสร้างของพวกนี้ใหม่เองจากข้อมูลผู้เล่น
-local function sanitizePlot(plot: Instance)
-	for _, descendant in plot:GetDescendants() do
-		if LEGACY_NAMES[descendant.Name] and descendant.Parent and (descendant.Parent.Name == "Fixtures" or descendant.Parent.Name == "Props") then
-			descendant:Destroy()
-		end
-	end
-	buildSackZoneFrame(plot)
-	for _, descendant in plot:GetDescendants() do
-		if descendant:IsA("ProximityPrompt") or (descendant:IsA("Model") and descendant.Name == "DisplayShirt") then
-			descendant:Destroy()
-		end
-	end
-	local furniture = plot:FindFirstChild("Furniture")
-	if furniture then
-		furniture:ClearAllChildren()
-	end
-	plot:SetAttribute("OwnerUserId", 0)
+local function hiddenPart(name: string, size: Vector3, cframe: CFrame, parent: Instance): Part
+	local p = Instance.new("Part")
+	p.Name = name
+	p.Anchored = true
+	p.Size = size
+	p.CFrame = cframe
+	p.Transparency = 1
+	p.CanCollide = false
+	p.CanQuery = false
+	p.CanTouch = false
+	p.CastShadow = false
+	p.Parent = parent
+	return p
 end
 
--- ล็อตร้านที่กำหนดไว้ในแมพ (Workspace.PlotLocations/PlotLocation1..N สร้างโดย TownBuilder หรือวางเอง)
---   แต่ละอันเป็น Part ขนาดเท่าพื้นที่ล็อต ด้าน -Z = หน้าร้าน (ฝั่งถนน) → ร้านวางชิดขอบหน้า
--- คืนรายการ CFrame ของ "กลางขอบหน้า ระดับพื้น" เรียงตามเลข (ไม่มีโฟลเดอร์ = ว่าง)
-local function getPlotLocations(): { CFrame }
+-- ล็อตร้านที่กำหนดไว้ในแมพ (Workspace.PlotLocations/PlotLocation1..N): Part ขนาดเท่าแปลง ด้าน -Z = หน้าแปลง (ถนน)
+local function getPlotLocations(): { BasePart }
 	local container = workspace:FindFirstChild("PlotLocations", true)
 	if not container then
 		return {}
@@ -146,10 +79,10 @@ local function getPlotLocations(): { CFrame }
 	table.sort(found, function(a, b)
 		return a.Index < b.Index
 	end)
-	local fronts = {}
+	local list = {}
 	for _, entry in found do
 		local marker = entry.Part :: BasePart
-		table.insert(fronts, marker.CFrame * CFrame.new(0, -marker.Size.Y / 2, -marker.Size.Z / 2))
+		table.insert(list, marker)
 		-- กรอบล็อตใช้ตอนแต่งแมพเท่านั้น ตอนเล่นซ่อนไว้
 		for _, piece in { marker, table.unpack(marker:GetDescendants()) } do
 			if piece:IsA("BasePart") then
@@ -162,90 +95,63 @@ local function getPlotLocations(): { CFrame }
 			end
 		end
 	end
-	return fronts
+	return list
 end
 
--- กลางขอบหน้าของ Base ระดับผิวล่าง (หน้าร้าน = -Z ของ Base)
-local function plotFront(plot: Model): CFrame?
-	local base = plot:FindFirstChild("Base")
-	if not (base and base:IsA("BasePart")) then
-		return nil
+local function buildPlot(id: number, marker: BasePart): Model
+	local model = Instance.new("Model")
+	model.Name = "Plot" .. id
+	-- Base = กรอบแปลงล่องหน ผิวล่าง = พื้นดิน (ShopGrid.GetFrame อ่านจากชิ้นนี้)
+	local size = ShopGrid.Cell * ShopGrid.Count
+	local bottom = marker.CFrame * CFrame.new(0, -marker.Size.Y / 2, 0)
+	local base = hiddenPart("Base", Vector3.new(size, 0.2, size), bottom * CFrame.new(0, 0.1, 0), model)
+	model.PrimaryPart = base
+
+	-- จุดเกิดในร้าน หลังประตูหน้า หันหน้าเข้าร้าน (+Z)
+	hiddenPart("SpawnPoint", Vector3.new(4, 1, 4), bottom * CFrame.new(BuildConfig.SpawnX, BuildConfig.FloorTop + 0.5, -72) * CFrame.Angles(0, math.pi, 0), model)
+
+	-- ลูกค้า NPC เกิดบนทางเท้าหน้าแปลง แล้วหาทางเข้าประตูเอง
+	local fixtures = newFolder("Fixtures", model)
+	local outside = bottom * CFrame.new(0, 0, -ShopGrid.Half - 8)
+	local groundY = Ground.GetY(outside.Position, { workspace:FindFirstChild("Plots") or model })
+	hiddenPart("NpcSpawn", Vector3.one, CFrame.new(outside.X, groundY + 0.5, outside.Z), fixtures)
+
+	for _, name in { "Cells", "Walls", "Posts", "Roofs", "Furniture" } do
+		newFolder(name, model)
 	end
-	return base.CFrame * CFrame.new(0, -base.Size.Y / 2, -base.Size.Z / 2)
+	model:SetAttribute("PlotId", id)
+	model:SetAttribute("OwnerUserId", 0)
+	return model
 end
 
--- จุดอ้างอิงของล็อต = กลางพื้น Base ระดับผิวล่าง (เหมือน origin ที่ ShopBuilder ใช้)
-local function plotOrigin(plot: Model): CFrame?
-	local base = plot:FindFirstChild("Base")
-	if not (base and base:IsA("BasePart")) then
-		return nil
+local function buildPlots(): Folder
+	local old = workspace:FindFirstChild("Plots")
+	if old then
+		old:Destroy() -- อาจเป็นของที่ copy มาจากตอนกด Play ระบบสร้างใหม่ทุกครั้ง
 	end
-	return base.CFrame * CFrame.new(0, -base.Size.Y / 2, 0)
-end
-
-local function buildPlaceholderPlots(): Folder
 	local folder = Instance.new("Folder")
 	folder.Name = "Plots"
-
-	local count = GameConfig.Plots.Count
-	local radius = GameConfig.Plots.PlaceholderRadius
-	local size = GameConfig.Plots.PlaceholderSize
-
-	-- ร้านต้นแบบที่แต่งเองใน Studio (Workspace.ShopTemplate หรือ ServerStorage.ShopTemplate) → copy ไปทุกล็อต
-	local template = workspace:FindFirstChild("ShopTemplate", true) or ServerStorage:FindFirstChild("ShopTemplate")
-	local templateOrigin = if template and template:IsA("Model") then plotOrigin(template) else nil
-	if template and not templateOrigin then
-		warn("[PlotService] ShopTemplate ต้องเป็น Model ที่มี Part ชื่อ Base -> ใช้ร้านจากโค้ดแทน")
-	end
-	if template then
-		template.Parent = ServerStorage -- เก็บต้นฉบับไว้ ไม่ให้โผล่ในแมพ
-	end
-	local templateFront = if template and templateOrigin then plotFront(template :: Model) else nil
-
-	-- ตำแหน่งล็อต: ตามแมพ (PlotLocations) ถ้ามี ไม่งั้นเรียงเป็นวงกลมรอบโรงงาน (แบบเดิม)
-	local locations = getPlotLocations()
-	if #locations > 0 and #locations < count then
-		warn(("[PlotService] PlotLocations มีแค่ %d ล็อต แต่ตั้งไว้ %d ร้าน"):format(#locations, count))
-		count = #locations
-	end
-
-	for i = 1, count do
-		local front: CFrame? = locations[i]
-		local origin
-		if front then
-			origin = front * CFrame.new(0, 0, size / 2) -- กลางพื้นร้าน ห่างจากขอบหน้าครึ่งหนึ่ง
-		else
-			local angle = (i - 1) / count * math.pi * 2
-			local x, z = math.cos(angle) * radius, math.sin(angle) * radius
-			local groundY = Ground.GetY(Vector3.new(x, 0, z))
-			-- วางบนพื้นจริง และหันหน้าร้าน (-Z) เข้าหาโรงงานที่จุดกลางแมพ
-			origin = CFrame.lookAt(Vector3.new(x, groundY, z), Vector3.new(0, groundY, 0))
-		end
-		if template and templateOrigin then
-			local plot = (template :: Model):Clone()
-			plot.Name = "Plot" .. i
-			if front and templateFront then
-				-- ชิดขอบหน้าล็อต (ร้านที่ใหญ่ขึ้นตอนอัพเกรดจะขยายไปด้านหลัง)
-				plot:PivotTo(front * templateFront:ToObjectSpace(plot:GetPivot()))
-			else
-				plot:PivotTo(origin * templateOrigin:ToObjectSpace(plot:GetPivot()))
-			end
-			plot:SetAttribute("PlotId", i)
-			sanitizePlot(plot)
-			plot.Parent = folder
-		else
-			assert(not GameConfig.World.UseStudioMap, "[PlotService] UseStudioMap = true แต่ไม่พบโฟลเดอร์ Plots หรือ Model ShopTemplate (ที่มี Base) ใน Workspace")
-			ShopBuilder.Build(i, origin, size).Parent = folder
-		end
-	end
-
 	folder.Parent = workspace
-	if template and templateOrigin then
-		print("[PlotService] copy ShopTemplate ไปวาง " .. count .. " ล็อต")
-	else
-		print("[PlotService] ไม่พบ Workspace.Plots / ShopTemplate -> สร้างร้านเริ่มต้น " .. count .. " ล็อตด้วย ShopBuilder")
+
+	local locations = getPlotLocations()
+	assert(#locations > 0, "[PlotService] ไม่พบ Workspace.PlotLocations/PlotLocation1..N ในแมพ")
+	if #locations < GameConfig.Plots.Count then
+		warn(("[PlotService] PlotLocations มีแค่ %d ล็อต แต่ตั้งไว้ %d ร้าน"):format(#locations, GameConfig.Plots.Count))
+	end
+	for i = 1, math.min(#locations, GameConfig.Plots.Count) do
+		buildPlot(i, locations[i]).Parent = folder
 	end
 	return folder
+end
+
+-- ล้างร้านตอนเจ้าของออก (พื้น ผนัง หลังคา ของตกแต่ง)
+local function clearPlot(plot: Model)
+	for _, name in { "Cells", "Walls", "Posts", "Roofs", "Furniture" } do
+		local folder = plot:FindFirstChild(name)
+		if folder then
+			folder:ClearAllChildren()
+		end
+	end
 end
 
 ---------------------------------------------------------------------
@@ -281,17 +187,73 @@ local function validatePlots()
 	end
 end
 
+-- เตรียมกรอบแปลงในแมพ (Map.LandGrid.Land<N>) สำหรับตอนเล่น
+--   StartArea (พื้นปูนไว้โชว์ตอนแต่งแมพ) → ซ่อน ที่ดินจริงคือพื้นของ Cells
+--   SignPost ปักอยู่ในช่องที่ซื้อได้ → ย้ายออกไปนอกขอบหน้าแปลง ไม่ให้โผล่กลางร้าน
+local SIGN_POST_Z = -(ShopGrid.Half + 2.5)
+
+local function prepareLandGrid()
+	local map = workspace:FindFirstChild("Map")
+	local grid = map and map:FindFirstChild("LandGrid")
+	local locations = workspace:FindFirstChild("PlotLocations", true)
+	if not grid then
+		return
+	end
+	for _, land in grid:GetChildren() do
+		local area = land:FindFirstChild("StartArea")
+		if area and area:IsA("BasePart") then
+			area.Transparency = 1
+			area.CanCollide = false
+			area.CanQuery = false
+		end
+		local index = land.Name:match("^Land(%d+)$")
+		local marker = index and locations and locations:FindFirstChild("PlotLocation" .. index)
+		local post = land:FindFirstChild("SignPost")
+		if marker and marker:IsA("BasePart") and post and post:IsA("BasePart") then
+			local rel = marker.CFrame:ToObjectSpace(post.CFrame)
+			if rel.Position.Z > SIGN_POST_Z then
+				post.CFrame = marker.CFrame * CFrame.new(rel.Position.X, rel.Position.Y, SIGN_POST_Z) * rel.Rotation
+			end
+		end
+	end
+end
+
+-- ป้ายเสาในแมพ (Map.LandGrid.Land<N>.SignPost) บรรทัดแรก "แปลง N · ว่าง" → เปลี่ยนตามเจ้าของ
+local function updateLandSign(plot: Model, owner: Player?)
+	local id = plot:GetAttribute("PlotId")
+	local map = workspace:FindFirstChild("Map")
+	local grid = map and map:FindFirstChild("LandGrid")
+	local land = grid and grid:FindFirstChild("Land" .. tostring(id))
+	local post = land and land:FindFirstChild("SignPost")
+	local gui = post and post:FindFirstChildWhichIsA("BillboardGui", true)
+	local label = gui and gui:FindFirstChildWhichIsA("TextLabel")
+	if label then
+		label.Text = ("แปลง %d · %s"):format(id, if owner then "ร้านของ " .. owner.DisplayName else "ว่าง")
+	end
+end
+
 local function updateSign(plot: Model, owner: Player?)
+	plot:SetAttribute("OwnerName", if owner then owner.DisplayName else "")
 	local sign = plot:FindFirstChild("Sign")
 	local label = sign and sign:FindFirstChild("OwnerLabel", true)
 	if label and label:IsA("TextLabel") then
 		label.Text = if owner then owner.DisplayName .. "'s Shop" else "Available"
 	end
+	updateLandSign(plot, owner)
 end
 
 local function findFreePlot(): Model?
 	for _, plot in getPlots() do
 		if plot:GetAttribute("OwnerUserId") == 0 then
+			return plot
+		end
+	end
+	return nil
+end
+
+local function getPlotById(plotId: number): Model?
+	for _, plot in getPlots() do
+		if plot:GetAttribute("PlotId") == plotId then
 			return plot
 		end
 	end
@@ -319,13 +281,9 @@ end
 -- Player lifecycle
 ---------------------------------------------------------------------
 
-local function onPlayerAdded(player: Player)
-	local plot = findFreePlot()
-	if not plot then
-		player:Kick("เซิร์ฟเวอร์เต็ม ไม่มีล็อตร้านว่าง (Server full)")
-		return
-	end
-
+-- ผู้เล่นเลือกแปลงเองจากหน้าเมนู (MenuController → Remotes.PlotAction "Claim")
+-- ระหว่างยังไม่เลือก ผู้เล่นยืนอยู่ที่จุดเกิดกลางเมือง ยังไม่มีร้าน
+local function assignPlot(player: Player, plot: Model)
 	plot:SetAttribute("OwnerUserId", player.UserId)
 	plotByPlayer[player] = plot
 	player:SetAttribute("PlotId", plot:GetAttribute("PlotId"))
@@ -341,12 +299,62 @@ local function onPlayerAdded(player: Player)
 	plotAssignedEvent:Fire(player, plot)
 end
 
+local lastClaim: { [Player]: number } = {}
+
+-- คืน (สำเร็จไหม, ข้อความ) — ระหว่างเช็คจนถึงจองแปลงไม่มี yield จึงสองคนกดพร้อมกันไม่ได้แปลงเดียวกัน
+local function claim(player: Player, plotId: any): (boolean, string)
+	if plotByPlayer[player] then
+		return true, "มีร้านแล้ว"
+	end
+	local now = os.clock()
+	if now - (lastClaim[player] or 0) < 0.3 then
+		return false, "กดเร็วเกินไป"
+	end
+	lastClaim[player] = now
+	if not DataService:IsLoaded(player) then
+		return false, "กำลังโหลดข้อมูลร้าน รอสักครู่นะ"
+	end
+	if type(plotId) ~= "number" or plotId ~= plotId then
+		return false, "แปลงไม่ถูกต้อง"
+	end
+	local plot = getPlotById(plotId)
+	if not plot then
+		return false, "ไม่พบแปลงนี้"
+	end
+	if plot:GetAttribute("OwnerUserId") ~= 0 then
+		return false, "แปลงนี้มีคนเปิดร้านแล้ว ลองเลือกแปลงอื่นนะ"
+	end
+
+	local data = DataService:GetData(player)
+	if data then
+		data.LastPlotId = plotId
+	end
+	player:SetAttribute("LastPlotId", plotId)
+	assignPlot(player, plot)
+	return true, ("เปิดร้านที่แปลง %d แล้ว!"):format(plotId)
+end
+
+local function handleAction(player: Player, action: any, a: any): (boolean, string)
+	if action == "Claim" then
+		return claim(player, a)
+	end
+	return false, "คำสั่งไม่ถูกต้อง"
+end
+
+local function onPlayerAdded(player: Player)
+	-- กันไว้: ถ้าไม่มีแปลงว่างเหลือเลยตั้งแต่เข้ามา (ปกติ Server Size = จำนวนแปลง จึงไม่เกิด)
+	if not findFreePlot() then
+		player:Kick("เซิร์ฟเวอร์เต็ม ไม่มีล็อตร้านว่าง (Server full)")
+	end
+end
+
 local function onPlayerRemoving(player: Player)
 	local connection = characterConnections[player]
 	if connection then
 		connection:Disconnect()
 		characterConnections[player] = nil
 	end
+	lastClaim[player] = nil
 
 	local plot = plotByPlayer[player]
 	if not plot then
@@ -354,6 +362,7 @@ local function onPlayerRemoving(player: Player)
 	end
 	plotByPlayer[player] = nil
 	plotReleasedEvent:Fire(player, plot)
+	clearPlot(plot)
 	plot:SetAttribute("OwnerUserId", 0)
 	updateSign(plot, nil)
 end
@@ -363,6 +372,14 @@ end
 ---------------------------------------------------------------------
 
 function PlotService:GetPlot(player: Player): Model?
+	return plotByPlayer[player]
+end
+
+-- รอจนผู้เล่นเลือกแปลงจากหน้าเมนูเสร็จ (คืน nil ถ้าออกเกมไปก่อน)
+function PlotService:WaitForPlot(player: Player): Model?
+	while player.Parent ~= nil and not plotByPlayer[player] do
+		task.wait(0.2)
+	end
 	return plotByPlayer[player]
 end
 
@@ -383,15 +400,13 @@ end
 ---------------------------------------------------------------------
 
 function PlotService:Init()
-	local existing = workspace:FindFirstChild("Plots", true)
-	if existing and not existing:IsA("Folder") then
-		warn("[PlotService] พบ " .. existing:GetFullName() .. " แต่ไม่ใช่ Folder -> ไม่ใช้")
-		existing = nil
+	-- ร้านต้นแบบแบบเก่า (เพิงสังกะสี) เลิกใช้แล้ว
+	local legacy = workspace:FindFirstChild("ShopTemplate", true)
+	if legacy then
+		legacy:Destroy()
 	end
-	plotsFolder = if existing then existing :: Folder else buildPlaceholderPlots()
-	for _, plot in plotsFolder:GetChildren() do
-		sanitizePlot(plot)
-	end
+	plotsFolder = buildPlots()
+	prepareLandGrid()
 	validatePlots()
 	for _, plot in getPlots() do
 		updateSign(plot, nil)
@@ -399,6 +414,16 @@ function PlotService:Init()
 end
 
 function PlotService:Start()
+	local remotes = ReplicatedStorage:WaitForChild("Remotes")
+	local remote = remotes:FindFirstChild("PlotAction")
+	if not remote then
+		-- ปกติ Rojo สร้างให้ (default.project.json) อันนี้กันไว้ตอนยังไม่ได้ sync
+		remote = Instance.new("RemoteFunction")
+		remote.Name = "PlotAction"
+		remote.Parent = remotes
+	end
+	(remote :: RemoteFunction).OnServerInvoke = handleAction
+
 	Players.PlayerAdded:Connect(onPlayerAdded)
 	Players.PlayerRemoving:Connect(onPlayerRemoving)
 	for _, player in Players:GetPlayers() do

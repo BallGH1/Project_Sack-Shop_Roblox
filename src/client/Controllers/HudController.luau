@@ -227,8 +227,8 @@ function HudController:Start()
 	tileLayout.Parent = grid
 
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
-		if gameProcessed then
-			return
+		if gameProcessed or player:GetAttribute("InMenu") then
+			return -- อยู่หน้าเมนู (MenuController) ปุ่มลัดยังไม่ทำงาน
 		end
 		local callback = hotkeys[input.KeyCode]
 		if callback then
