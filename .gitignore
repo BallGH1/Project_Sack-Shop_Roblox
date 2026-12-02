@@ -6,3 +6,10 @@
 /*.rbxl.lock
 
 sourcemap.json
+
+# Roblox place files (เกมจริงอยู่บน cloud ไม่ต้องเก็บใน git)
+*.rbxlx
+*.rbxl
+
+# ตั้งค่า MCP เฉพาะเครื่อง (มีพาธของเครื่องแต่ละคน)
+.mcp.json

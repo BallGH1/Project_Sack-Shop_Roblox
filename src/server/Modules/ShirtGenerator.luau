@@ -104,7 +104,21 @@ local function rollTemplate(rarityName: string)
 	return templates[#templates]
 end
 
+local rollDefectsRaw
+
+-- ตัดตำหนิที่ปิดไว้ (ShirtRules.Defects[id].Enabled = false) ออก
 local function rollDefects(condition: number): { string }
+	local defects = {}
+	for _, defectId in rollDefectsRaw(condition) do
+		local defect = ShirtRules.Defects[defectId]
+		if defect and defect.Enabled ~= false then
+			table.insert(defects, defectId)
+		end
+	end
+	return defects
+end
+
+function rollDefectsRaw(condition: number): { string }
 	local chance = function(p: number)
 		return rng:NextNumber() < p
 	end

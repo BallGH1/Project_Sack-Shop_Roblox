@@ -17,6 +17,7 @@ local TweenService = game:GetService("TweenService")
 
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local ShirtRules = require(Config:WaitForChild("ShirtRules"))
+local DefectOverlays = require(Config:WaitForChild("DefectOverlays"))
 local ShirtTemplates = require(Config:WaitForChild("ShirtTemplates"))
 local Rarities = require(Config:WaitForChild("Rarities"))
 
@@ -260,17 +261,45 @@ local function runMinigame(shirt, defectId: string, info)
 	Theme.Stroke(fabric, Theme.Colors.Stroke, 3)
 	local template = ShirtTemplates.Get(shirt.TemplateId)
 	local imageId, cropHalf = ShirtCard.GetImage(template)
-	if imageId > 0 then
+	-- รอยขาดจริงของเสื้อตัวนี้ (เส้นเดียวกับรูปที่ซ้อนบนเสื้อ) → ซูมผ้าไปตรงรอยขาด แล้วเย็บตามเส้นนั้น
+	local tear = if isHole then DefectOverlays.Tear(shirt) else nil
+	local viewOffset, viewSize = Vector2.zero, 512
+	local zoomed = tear ~= nil and cropHalf
+	if tear and zoomed then
+		local minX, minY, maxX, maxY = math.huge, math.huge, -math.huge, -math.huge
+		for _, p in tear.Points do
+			minX, minY = math.min(minX, p.X), math.min(minY, p.Y)
+			maxX, maxY = math.max(maxX, p.X), math.max(maxY, p.Y)
+		end
+		viewSize = math.clamp(math.max(maxX - minX, maxY - minY) * 1.6, 110, 260)
+		viewOffset = Vector2.new(
+			math.clamp((minX + maxX - viewSize) / 2, 0, 512 - viewSize),
+			math.clamp((minY + maxY - viewSize) / 2, 0, 512 - viewSize)
+		)
+	end
+	local function frontImage(id: number, name: string, z: number, transparency: number)
 		local image = Instance.new("ImageLabel")
+		image.Name = name
 		image.Size = UDim2.fromScale(1, 1)
 		image.BackgroundTransparency = 1
-		image.ScaleType = Enum.ScaleType.Crop
-		image.Image = "rbxassetid://" .. imageId
-		image.ImageTransparency = 0.15
-		if cropHalf then
-			ShirtCard.CropFront(image)
+		image.Image = "rbxassetid://" .. id
+		image.ImageTransparency = transparency
+		image.ZIndex = z
+		if zoomed then
+			image.ScaleType = Enum.ScaleType.Stretch
+			image.ImageRectOffset = viewOffset
+			image.ImageRectSize = Vector2.new(viewSize, viewSize)
+		else
+			image.ScaleType = Enum.ScaleType.Crop
+			if cropHalf then
+				ShirtCard.CropFront(image)
+			end
 		end
 		image.Parent = fabric
+		return image
+	end
+	if imageId > 0 then
+		frontImage(imageId, "Shirt", 1, 0.15)
 	end
 	-- ผ้าทอเป็นลายตาราง (ให้ดูเป็นผ้า)
 	for i = 1, 11 do
@@ -286,24 +315,32 @@ local function runMinigame(shirt, defectId: string, info)
 		end
 	end
 
-	-- รอยขาด/ตะเข็บ: เส้นซิกแซกกลางผ้า จุดเย็บเรียงตามเส้น
+	-- รอยขาด/ตะเข็บ: เส้นที่ต้องเย็บตาม (พิกัด 0..1 ของผืนผ้า)
 	local tearPoints: { Vector2 } = {}
-	local segments = 14
-	for i = 0, segments do
-		local t = i / segments
-		local jag = if isHole then (if i % 2 == 0 then -0.035 else 0.035) else math.sin(t * math.pi * 4) * 0.03
-		table.insert(tearPoints, Vector2.new(0.14 + t * 0.72, 0.52 + jag))
+	if tear and zoomed then
+		for _, p in tear.Points do
+			table.insert(tearPoints, (p - viewOffset) / viewSize)
+		end
+	else
+		for i = 0, 14 do
+			local t = i / 14
+			local jag = if isHole then (if i % 2 == 0 then -0.035 else 0.035) else math.sin(t * math.pi * 4) * 0.03
+			table.insert(tearPoints, Vector2.new(0.14 + t * 0.72, 0.52 + jag))
+		end
 	end
+	local segments = #tearPoints - 1
 	local function tearAt(t: number): Vector2
 		local f = t * segments
 		local i = math.clamp(math.floor(f), 0, segments - 1)
 		return tearPoints[i + 1]:Lerp(tearPoints[i + 2], f - i)
 	end
+	-- รูปรอยขาดเดียวกับบนเสื้อ (ถ้าอัปโหลดแล้ว) ไม่งั้นวาดเส้นตามรอยขาด
+	local tearImage = if tear and zoomed and tear.TextureId > 0 then frontImage(tear.TextureId, "Tear", 3, 0) else nil
 	for i = 1, segments do
-		if isHole then
+		if isHole and not tearImage then
 			line(fabric, tearPoints[i], tearPoints[i + 1], 14, Color3.fromRGB(28, 22, 20), 3)
 			line(fabric, tearPoints[i] + Vector2.new(0, 0.012), tearPoints[i + 1] + Vector2.new(0, 0.012), 4, Color3.fromRGB(235, 225, 205), 3).BackgroundTransparency = 0.4
-		else
+		elseif not isHole then
 			line(fabric, tearPoints[i], tearPoints[i + 1], 3, Color3.fromRGB(60, 50, 45), 3).BackgroundTransparency = 0.3
 		end
 	end
@@ -662,7 +699,7 @@ showMenu = function(stationName: string)
 	holder.Parent = window.Body
 	local scroll = Theme.Scroll(holder)
 	local grid = Instance.new("UIGridLayout")
-	grid.CellSize = UDim2.fromOffset(136, 232)
+	grid.CellSize = UDim2.fromOffset(ShirtCard.Size.X, ShirtCard.Size.Y + 52)
 	grid.CellPadding = UDim2.fromOffset(10, 10)
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = scroll
@@ -674,10 +711,10 @@ showMenu = function(stationName: string)
 		cell.LayoutOrder = index
 		cell.Parent = scroll
 		local card = ShirtCard.Create(job.Shirt)
-		card.Size = UDim2.new(1, 0, 0, 182)
+		card.Size = UDim2.new(1, 0, 0, ShirtCard.Size.Y)
 		card.Parent = cell
 		local tag = Theme.Text(cell, {
-			Position = UDim2.fromOffset(0, 186),
+			Position = UDim2.fromOffset(0, ShirtCard.Size.Y + 6),
 			Size = UDim2.new(1, 0, 0, 44),
 			BackgroundTransparency = 0,
 			BackgroundColor3 = Theme.Colors.PanelLight,

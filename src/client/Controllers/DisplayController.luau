@@ -85,7 +85,7 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 	left.BackgroundTransparency = 1
 	left.Parent = window.Body
 	local card = ShirtCard.Create(shirt)
-	card.Size = UDim2.fromOffset(180, 240)
+	card.Size = UDim2.fromOffset(180, 247)
 	card.Parent = left
 	if not occupied then
 		local back = Theme.Button(left, "กลับ", "danger", UDim2.fromOffset(180, 40))
@@ -283,7 +283,7 @@ function showPickView()
 
 	local scroll = Theme.Scroll(window.Body)
 	local grid = Instance.new("UIGridLayout")
-	grid.CellSize = UDim2.fromOffset(136, 182)
+	grid.CellSize = UDim2.fromOffset(ShirtCard.Size.X, ShirtCard.Size.Y)
 	grid.CellPadding = UDim2.fromOffset(10, 10)
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = scroll

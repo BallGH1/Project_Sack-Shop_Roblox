@@ -16,11 +16,12 @@ export type ConditionTier = {
 local ShirtRules = {}
 
 -- ชนิดตำหนิ (ข้อ 6 ของ GDD: ตำหนิแต่ละชนิดซ่อมด้วยเครื่องคนละแบบ)
+-- Enabled = false → ไม่สุ่มให้เสื้อใหม่ (เก็บโค้ด/รูปไว้ เปิดกลับได้ทีหลัง)
 ShirtRules.Defects = {
-	stain = { Name = "คราบ" },
-	hole = { Name = "รอยขาด" },
-	faded = { Name = "สีซีด" },
-	stretched = { Name = "ผ้ายืด" },
+	stain = { Name = "คราบ", Enabled = true },
+	hole = { Name = "รอยขาด", Enabled = true },
+	faded = { Name = "สีซีด", Enabled = false }, -- ปิดไว้ก่อน: ยังไม่มีทางแก้ในเกม (เช่น เครื่องย้อมผ้า)
+	stretched = { Name = "ผ้ายืด", Enabled = true },
 }
 
 -- ตำแหน่ง/ขนาดคราบบนตัวเสื้อ (สุ่มจาก id เสื้อ ให้ออกมาเหมือนเดิมทุกครั้ง ทั้งบนราวและในการ์ด)

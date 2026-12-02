@@ -1,5 +1,6 @@
 -- InventoryController: หน้าต่าง "คลังเสื้อ" + "อัตราสุ่ม" (ปุ่มอยู่แถบซ้ายของ HudController)
 --   คลังเสื้อ : ขอรายการจาก server (Remotes.GetInventory) แล้วแสดงเป็นการ์ด กรองตาม rarity ได้
+--              กดการ์ด → แผงรายละเอียด (UI/ShirtDetail: เสื้อ 3D หมุนได้ + ตำหนิ + ราคา) ขึ้นด้านขวาของหน้าต่าง
 --   อัตราสุ่ม : อ่านจาก SackTypes (เปิดเผยอัตราตามกฎ Roblox)
 
 local Players = game:GetService("Players")
@@ -10,6 +11,7 @@ local Rarities = require(Config:WaitForChild("Rarities"))
 local SackTypes = require(Config:WaitForChild("SackTypes"))
 local UI = script.Parent.Parent:WaitForChild("UI")
 local ShirtCard = require(UI:WaitForChild("ShirtCard"))
+local ShirtDetail = require(UI:WaitForChild("ShirtDetail"))
 local Theme = require(UI:WaitForChild("Theme"))
 local HudController = require(script.Parent:WaitForChild("HudController"))
 
@@ -27,6 +29,9 @@ local emptyLabel: TextLabel
 local loading = false
 local lastResult = nil
 local currentFilter = "All"
+local detail
+local selectedId: string? = nil
+local selectionStrokes: { [string]: UIStroke } = {}
 
 ---------------------------------------------------------------------
 -- คลังเสื้อ
@@ -54,10 +59,45 @@ local function renderGrid()
 	emptyLabel.Text = if #lastResult.Shirts == 0
 		then "📦\nยังไม่มีเสื้อ ไปซื้อกระสอบที่โรงงานกลางเมืองสิ!"
 		else "ไม่มีเสื้อระดับนี้"
+	table.clear(selectionStrokes)
 	for index, shirt in shirts do
 		local card = ShirtCard.Create(shirt)
 		card.LayoutOrder = index
 		card.Parent = grid
+
+		-- กรอบขาวของการ์ดที่เลือกอยู่
+		local ring = Instance.new("Frame")
+		ring.Name = "Selection"
+		ring.Size = UDim2.fromScale(1, 1)
+		ring.BackgroundTransparency = 1
+		ring.ZIndex = 9
+		ring.Parent = card
+		local ringCorner = Instance.new("UICorner")
+		ringCorner.CornerRadius = UDim.new(0.065, 0)
+		ringCorner.Parent = ring
+		local ringStroke = Instance.new("UIStroke")
+		ringStroke.Color = Color3.new(1, 1, 1)
+		ringStroke.Thickness = 3
+		ringStroke.Enabled = shirt.Id == selectedId
+		ringStroke.Parent = ring
+		selectionStrokes[shirt.Id] = ringStroke
+
+		local click = Instance.new("TextButton")
+		click.Name = "Open"
+		click.Size = UDim2.fromScale(1, 1)
+		click.BackgroundTransparency = 1
+		click.Text = ""
+		click.ZIndex = 10
+		click.Parent = card
+		Theme.AttachHover(click)
+		click.Activated:Connect(function()
+			selectedId = shirt.Id
+			for id, stroke in selectionStrokes do
+				stroke.Enabled = id == selectedId
+			end
+			inventoryWindow:SetSideWidth(ShirtDetail.Width + 14)
+			detail:Show(shirt)
+		end)
 	end
 end
 
@@ -89,6 +129,19 @@ local function refreshInventory()
 	inventoryWindow.SubtitleLabel.Text = ("เสื้อ %d / %d ตัว"):format(count, capacity)
 	capacityFill.Size = UDim2.fromScale(math.clamp(count / math.max(capacity, 1), 0, 1), 1)
 	capacityFill.BackgroundColor3 = if count >= capacity then Theme.Colors.Danger else Theme.Colors.Accent
+	if detail:IsOpen() then
+		local current = nil
+		for _, shirt in result.Shirts do
+			if shirt.Id == selectedId then
+				current = shirt
+			end
+		end
+		if current then
+			detail:Show(current)
+		else
+			detail:Hide()
+		end
+	end
 	renderGrid()
 end
 
@@ -166,8 +219,8 @@ local function buildInventoryWindow()
 	holder.Parent = body
 	grid = Theme.Scroll(holder)
 	local layout = Instance.new("UIGridLayout")
-	layout.CellSize = UDim2.fromOffset(136, 182)
-	layout.CellPadding = UDim2.fromOffset(10, 10)
+	layout.CellSize = UDim2.fromOffset(ShirtCard.Size.X, ShirtCard.Size.Y)
+	layout.CellPadding = UDim2.fromOffset(12, 12)
 	layout.SortOrder = Enum.SortOrder.LayoutOrder
 	layout.Parent = grid
 	Theme.Padding(grid, 4)
@@ -183,6 +236,20 @@ local function buildInventoryWindow()
 	})
 
 	inventoryWindow.Opened:Connect(refreshInventory)
+
+	-- แผงรายละเอียดเสื้อ: ติดด้านขวาของหน้าต่างคลัง (ย่อ/ขยายไปพร้อมหน้าต่าง)
+	detail = ShirtDetail.new(inventoryWindow.Frame)
+	detail.Frame.Position = UDim2.new(1, 14, 0, 0)
+	detail.Closed:Connect(function()
+		selectedId = nil
+		for _, stroke in selectionStrokes do
+			stroke.Enabled = false
+		end
+		inventoryWindow:SetSideWidth(0)
+	end)
+	inventoryWindow.Closed:Connect(function()
+		detail:Hide()
+	end)
 end
 
 ---------------------------------------------------------------------

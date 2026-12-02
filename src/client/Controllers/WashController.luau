@@ -339,7 +339,7 @@ local function showMenu(ref: string, info)
 	holder.Parent = window.Body
 	local scroll = Theme.Scroll(holder)
 	local grid = Instance.new("UIGridLayout")
-	grid.CellSize = UDim2.fromOffset(136, 182)
+	grid.CellSize = UDim2.fromOffset(ShirtCard.Size.X, ShirtCard.Size.Y)
 	grid.CellPadding = UDim2.fromOffset(10, 10)
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = scroll

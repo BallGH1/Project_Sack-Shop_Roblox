@@ -268,6 +268,7 @@ export type Window = {
 	IsOpen: (self: Window) -> boolean,
 	Closed: RBXScriptSignal,
 	Opened: RBXScriptSignal,
+	SetSideWidth: (self: Window, width: number) -> (),
 }
 
 local currentWindow = nil
@@ -293,11 +294,19 @@ function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 	scale.Parent = frame
 	local fit = 1
 	local popping = false
-	Theme.OnViewportChanged(function(v)
-		fit = math.min(1, v.X * 0.92 / design.X, v.Y * 0.9 / design.Y)
+	local sideWidth = 0 -- แผงเสริมด้านขวา (เช่น รายละเอียดเสื้อในคลัง) → ย่อ/เลื่อนหน้าต่างให้พอดีจอทั้งคู่
+	local lastViewport = Theme.GetViewport()
+	local function refit()
+		local v = lastViewport
+		fit = math.min(1, v.X * 0.94 / (design.X + sideWidth), v.Y * 0.9 / design.Y)
+		frame.Position = UDim2.new(0.5, -sideWidth / 2 * fit, 0.5, 0)
 		if not popping then
 			scale.Scale = fit
 		end
+	end
+	Theme.OnViewportChanged(function(v)
+		lastViewport = v
+		refit()
 	end)
 
 	-- หัวหน้าต่าง
@@ -373,6 +382,12 @@ function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 		Opened = openedEvent.Event,
 		Closed = closedEvent.Event,
 	}
+
+	-- กันที่ด้านขวาของหน้าต่างไว้ให้แผงเสริม กว้าง width (หน่วยเดียวกับ DesignSize) / 0 = ไม่มี
+	function window:SetSideWidth(width: number)
+		sideWidth = width
+		refit()
+	end
 
 	function window:IsOpen(): boolean
 		return frame.Visible
