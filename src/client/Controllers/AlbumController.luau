@@ -1,5 +1,5 @@
 -- AlbumController: อัลบั้มสะสมเสื้อ (ปุ่ม "อัลบั้ม" แถบซ้าย หรือกด H)
--- โชว์เสื้อทุกแบบในเกม แยกตาม rarity
+-- โชว์เสื้อทุกแบบในเกม แยกตามหมวด แบบละ 3 ช่อง (เคยได้ / สภาพดี / ป้ายทอง) ครบหมวดได้ของแต่งร้านพิเศษ
 --   เคยได้แล้ว → รูปเสื้อเต็ม + ชื่อ (ขายไปแล้วก็ยังนับ)
 --   ยังไม่เคยได้ → เงาดำ + "???"
 
@@ -9,6 +9,9 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local Rarities = require(Config:WaitForChild("Rarities"))
 local ShirtTemplates = require(Config:WaitForChild("ShirtTemplates"))
+local ShirtCategories = require(Config:WaitForChild("ShirtCategories"))
+local ShirtRules = require(Config:WaitForChild("ShirtRules"))
+local Furniture = require(Config:WaitForChild("Furniture"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 local ShirtCard = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("ShirtCard"))
 local HudController = require(script.Parent:WaitForChild("HudController"))
@@ -23,6 +26,13 @@ local scroll: ScrollingFrame
 local totalFill: Frame
 local loading = false
 
+local prizes: { [string]: any } = {} -- [หมวด] = ของรางวัล
+for _, def in Furniture.List do
+	if def.Reward then
+		prizes[def.Reward] = def
+	end
+end
+
 local function clearScroll()
 	for _, child in scroll:GetChildren() do
 		if child:IsA("GuiObject") then
@@ -31,93 +41,129 @@ local function clearScroll()
 	end
 end
 
-local function makeCard(template, owned: boolean, rarityColor: Color3, parent: Instance)
+-- ช่อง 3 แบบใต้การ์ด: ธรรมดา / สภาพดี 90% ขึ้นไป / ป้ายทอง
+local SLOTS = {
+	{ Icon = "👕", Color = Color3.fromRGB(120, 190, 255) },
+	{ Icon = "✨", Color = Color3.fromRGB(110, 230, 120) },
+	{ Icon = "⭐", Color = ShirtRules.GoldColor },
+}
+
+local function makeCard(template, have: { boolean }, parent: Instance, order: number)
+	local rarity = Rarities.Get(template.Rarity)
+	local owned = have[1]
 	local card = Instance.new("Frame")
+	card.LayoutOrder = order
 	card.BackgroundColor3 = if owned then Theme.Colors.PanelLight else Theme.Colors.Backdrop
 	card.Parent = parent
 	Theme.Corner(card, 12)
-	Theme.Stroke(card, rarityColor, 2, if owned then 0 else 0.6)
+	Theme.Stroke(card, if have[3] then ShirtRules.GoldColor else rarity.Color, if have[3] then 3 else 2, if owned then 0 else 0.6)
 
 	local imageId, cropHalf = ShirtCard.GetImage(template)
-	if imageId > 0 then
-		local image = Instance.new("ImageLabel")
-		image.Size = UDim2.new(1, -16, 0, 98)
-		image.Position = UDim2.fromOffset(8, 8)
-		image.BackgroundTransparency = 1
-		image.ScaleType = Enum.ScaleType.Fit
-		image.Image = "rbxassetid://" .. imageId
-		if cropHalf then
-			ShirtCard.CropFront(image)
-		end
-		if not owned then
-			-- เงาดำ: ยังไม่เคยได้
-			image.ImageColor3 = Color3.new(0, 0, 0)
-			image.ImageTransparency = 0.25
-		end
-		image.Parent = card
-	else
-		Theme.Text(card, {
-			Size = UDim2.new(1, 0, 0, 98),
-			Position = UDim2.fromOffset(0, 8),
-			TextXAlignment = Enum.TextXAlignment.Center,
-			TextSize = 48,
-			TextTransparency = if owned then 0 else 0.7,
-			Text = if owned then "👕" else "❔",
-		})
+	local image = Instance.new("ImageLabel")
+	image.Size = UDim2.new(1, -16, 0, 90)
+	image.Position = UDim2.fromOffset(8, 8)
+	image.BackgroundTransparency = 1
+	image.ScaleType = Enum.ScaleType.Fit
+	image.Image = "rbxassetid://" .. imageId
+	image.ImageColor3 = ShirtCard.GetTint(template)
+	if cropHalf then
+		ShirtCard.CropFront(image)
 	end
+	if not owned then
+		-- เงาดำ: ยังไม่เคยได้
+		image.ImageColor3 = Color3.new(0, 0, 0)
+		image.ImageTransparency = 0.25
+	end
+	image.Parent = card
 	Theme.Text(card, {
-		Position = UDim2.fromOffset(6, 110),
-		Size = UDim2.new(1, -12, 0, 34),
+		Position = UDim2.fromOffset(6, 100),
+		Size = UDim2.new(1, -12, 0, 32),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextWrapped = true,
 		TextSize = 13,
 		TextColor3 = if owned then Theme.Colors.Text else Theme.Colors.Muted,
-		Text = if owned then template.DisplayName else "???",
+		Text = if owned then template.DisplayName else rarity.Name,
 	})
+	for index, slot in SLOTS do
+		local pip = Theme.Text(card, {
+			AnchorPoint = Vector2.new(0.5, 0),
+			Position = UDim2.new(0.5, (index - 2) * 34, 0, 136),
+			Size = UDim2.fromOffset(28, 28),
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 16,
+			TextTransparency = if have[index] then 0 else 0.75,
+			BackgroundTransparency = if have[index] then 0.55 else 0.2,
+			BackgroundColor3 = if have[index] then slot.Color else Theme.Colors.Backdrop,
+			Text = slot.Icon,
+		})
+		Theme.Corner(pip, 14)
+	end
 end
 
-local function render(collected: { [string]: boolean })
+local function render(collected: { [string]: boolean }, album: { [string]: { Fine: boolean?, Gold: boolean? } })
 	clearScroll()
-	local total, owned = 0, 0
+	local total, owned, gold = 0, 0, 0
+	Theme.Text(scroll, {
+		LayoutOrder = 0,
+		Size = UDim2.new(1, -8, 0, 24),
+		TextSize = 15,
+		TextColor3 = Theme.Colors.Muted,
+		Text = ("👕 เคยได้    ✨ สภาพ %d%% ขึ้นไป (ซักหรือเย็บช่วยได้)    ⭐ ป้ายทอง 1 ใน %d"):format(ShirtRules.FineCondition, ShirtRules.GoldOdds),
+	})
 
-	-- เรียงจาก Mythic ลงมา (ของแรร์อยู่บนสุด ให้อยากสะสม)
-	for i = #Rarities.List, 1, -1 do
-		local rarity = Rarities.List[i]
-		local templates = ShirtTemplates.ByRarity[rarity.Name] or {}
-		local have = 0
+	for categoryIndex, category in ShirtCategories.List do
+		local templates = table.clone(ShirtTemplates.ByCategory[category.Id] or {})
+		table.sort(templates, function(a, b)
+			return Rarities.Get(a.Rarity).Order > Rarities.Get(b.Rarity).Order
+		end)
+		local have, need = 0, #templates * 2
+		local slots = {}
 		for _, template in templates do
-			if collected[template.Id] then
-				have += 1
-			end
+			local page = album[template.Id] or {}
+			local row = { collected[template.Id] == true, page.Fine == true, page.Gold == true }
+			slots[template.Id] = row
+			have += (if row[1] then 1 else 0) + (if row[2] then 1 else 0)
+			gold += if row[3] then 1 else 0
+			owned += if row[1] then 1 else 0
+			total += 1
 		end
-		total += #templates
-		owned += have
 
-		local order = (#Rarities.List - i) * 2
 		local header = Instance.new("Frame")
-		header.LayoutOrder = order
-		header.Size = UDim2.new(1, -8, 0, 44)
+		header.LayoutOrder = categoryIndex * 2
+		header.Size = UDim2.new(1, -8, 0, 58)
 		header.BackgroundColor3 = Theme.Colors.PanelLighter
 		header.Parent = scroll
 		Theme.Corner(header, 10)
 		Theme.Text(header, {
-			Position = UDim2.fromOffset(14, 0),
-			Size = UDim2.new(0.5, 0, 1, 0),
+			Position = UDim2.fromOffset(14, 6),
+			Size = UDim2.new(0.5, 0, 0, 26),
 			Font = Theme.Fonts.Title,
 			TextSize = 20,
-			TextColor3 = rarity.Color,
-			Text = rarity.Name,
+			Text = category.Icon .. " " .. category.Name,
+		})
+		local prize = prizes[category.Id]
+		local done = prize ~= nil and Players.LocalPlayer:GetAttribute("Reward_" .. prize.Id) == true
+		Theme.Text(header, {
+			Position = UDim2.fromOffset(14, 32),
+			Size = UDim2.new(1, -250, 0, 20),
+			TextSize = 14,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			TextColor3 = if done then Theme.Colors.Success else Theme.Colors.Accent,
+			Text = if not prize
+				then ""
+				elseif done then ("ได้ %s แล้ว วางฟรีในโหมดตกแต่ง"):format(prize.DisplayName)
+				else ("🎁 ครบหมวดได้ %s"):format(prize.DisplayName),
 		})
 		local bar = Instance.new("Frame")
 		bar.AnchorPoint = Vector2.new(1, 0.5)
 		bar.Position = UDim2.new(1, -80, 0.5, 0)
-		bar.Size = UDim2.fromOffset(160, 10)
+		bar.Size = UDim2.fromOffset(140, 10)
 		bar.BackgroundColor3 = Theme.Colors.Backdrop
 		bar.Parent = header
 		Theme.Corner(bar, 5)
 		local fill = Instance.new("Frame")
-		fill.Size = UDim2.fromScale(if #templates > 0 then have / #templates else 0, 1)
-		fill.BackgroundColor3 = rarity.Color
+		fill.Size = UDim2.fromScale(have / math.max(need, 1), 1)
+		fill.BackgroundColor3 = category.Color
 		fill.Parent = bar
 		Theme.Corner(fill, 5)
 		Theme.Text(header, {
@@ -127,27 +173,27 @@ local function render(collected: { [string]: boolean })
 			TextXAlignment = Enum.TextXAlignment.Right,
 			Font = Theme.Fonts.Title,
 			TextSize = 16,
-			TextColor3 = if have == #templates and have > 0 then Theme.Colors.Success else Theme.Colors.Text,
-			Text = ("%d/%d"):format(have, #templates),
+			TextColor3 = if have == need then Theme.Colors.Success else Theme.Colors.Text,
+			Text = ("%d/%d"):format(have, need),
 		})
 
 		local body = Instance.new("Frame")
-		body.LayoutOrder = order + 1
+		body.LayoutOrder = categoryIndex * 2 + 1
 		body.Size = UDim2.new(1, -8, 0, 0)
 		body.AutomaticSize = Enum.AutomaticSize.Y
 		body.BackgroundTransparency = 1
 		body.Parent = scroll
 		local grid = Instance.new("UIGridLayout")
-		grid.CellSize = UDim2.fromOffset(124, 150)
+		grid.CellSize = UDim2.fromOffset(124, 172)
 		grid.CellPadding = UDim2.fromOffset(10, 10)
 		grid.SortOrder = Enum.SortOrder.LayoutOrder
 		grid.Parent = body
-		for _, template in templates do
-			makeCard(template, collected[template.Id] == true, rarity.Color, body)
+		for index, template in templates do
+			makeCard(template, slots[template.Id], body, index)
 		end
 	end
 
-	window.SubtitleLabel.Text = ("สะสมแล้ว %d / %d แบบ"):format(owned, total)
+	window.SubtitleLabel.Text = ("เคยได้ %d จาก %d แบบ   ป้ายทอง %d"):format(owned, total, gold)
 	totalFill.Size = UDim2.fromScale(if total > 0 then owned / total else 0, 1)
 end
 
@@ -176,7 +222,7 @@ local function refresh()
 	for _, templateId in result.Collection or {} do
 		collected[templateId] = true
 	end
-	render(collected)
+	render(collected, result.Album or {})
 end
 
 function AlbumController:Start()

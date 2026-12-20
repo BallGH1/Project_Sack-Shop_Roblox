@@ -31,7 +31,7 @@ local List: { Vehicle } = {
 	{
 		Id = "Truck",
 		Name = "รถกระบะ",
-		Icon = "🛻",
+		Icon = "🚚",
 		Price = 45000,
 		Capacity = 8,
 		MaxSpeed = 56,
@@ -39,6 +39,18 @@ local List: { Vehicle } = {
 		TurnSpeed = 1.8,
 		ClearSize = Vector3.new(7, 5, 15),
 		Description = "ขนทีเดียวเต็มร้าน วิ่งเร็วกว่า เหมาะกับไปส่งของไกล ๆ",
+	},
+	{
+		Id = "GoldSaleng",
+		Name = "ซาเล้งทอง",
+		Icon = "👑",
+		Price = 2000000,
+		Capacity = 10,
+		MaxSpeed = 66,
+		Acceleration = 40,
+		TurnSpeed = 2.2,
+		ClearSize = Vector3.new(6, 4, 10.5),
+		Description = "ซาเล้งคันแรกของคุณ หุ้มทองทั้งคัน เร็วที่สุดในเมือง",
 	},
 }
 

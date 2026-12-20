@@ -165,6 +165,11 @@ function ShirtCard.GetImage(template): (number, boolean)
 	return 0, false
 end
 
+-- สีย้อมของแบบเสื้อ (ใส่ให้ ImageColor3)
+function ShirtCard.GetTint(template): Color3
+	return if template and template.Tint then template.Tint else Color3.new(1, 1, 1)
+end
+
 -- แสดงเฉพาะครึ่งซ้าย (ด้านหน้า) ของรูปเสื้อ 1024x512
 function ShirtCard.CropFront(image: ImageLabel)
 	image.ImageRectOffset = Vector2.new(0, 0)
@@ -206,6 +211,7 @@ local function buildShirtImage(box: Frame, shirt)
 	image.BackgroundTransparency = 1
 	image.ScaleType = Enum.ScaleType.Fit
 	image.Image = "rbxassetid://" .. imageId
+	image.ImageColor3 = ShirtCard.GetTint(template)
 	image.ZIndex = 4
 	image.Parent = box
 	if cropHalf then
@@ -289,9 +295,14 @@ function ShirtCard.Create(shirt): Frame
 	stroke.Thickness = if rarity.Order >= 4 then 3 else 2
 	stroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
 	stroke.Parent = card
-	if rarity.Name == "Mythic" then
+	if rarity.Name == "Mythic" and not shirt.Gold then
 		stroke.Color = Color3.new(1, 1, 1)
 		addRainbow(stroke, card)
+	end
+
+	if shirt.Gold then
+		stroke.Color = ShirtRules.GoldColor
+		stroke.Thickness = 4
 	end
 
 	-- กรอบรูป: ไล่สี rarity จากบนลงล่าง
@@ -356,8 +367,25 @@ function ShirtCard.Create(shirt): Frame
 	badgeStroke.Thickness = 1
 	badgeStroke.Parent = badge
 
-	if rarity.Order >= 4 then
+	if rarity.Order >= 4 or shirt.Gold then
 		addShine(panel, card)
+	end
+	if shirt.Gold then
+		local goldTag = label(panel, {
+			Name = "Gold",
+			AnchorPoint = Vector2.new(0, 1),
+			Position = UDim2.fromScale(0.045, 0.95),
+			Size = UDim2.fromScale(0.5, 0.18),
+			BackgroundTransparency = 0,
+			BackgroundColor3 = ShirtRules.GoldColor,
+			Text = "⭐ ป้ายทอง",
+			Font = Theme.Fonts.Title,
+			TextColor3 = Color3.fromRGB(70, 42, 8),
+			ZIndex = 8,
+			PadY = 0.14,
+			PadX = 0.07,
+		})
+		corner(goldTag, UDim.new(1, 0))
 	end
 
 	-- หมวดเสื้อ มุมขวาล่างของรูป (ลูกค้าถามหาเป็นหมวด) หมวดที่เป็นเทรนด์อยู่มีขอบทอง
@@ -488,6 +516,9 @@ end
 -- เรียงเสื้อ: rarity สูงก่อน แล้วสภาพดีก่อน
 function ShirtCard.Sort(shirts)
 	table.sort(shirts, function(a, b)
+		if (a.Gold == true) ~= (b.Gold == true) then
+			return a.Gold == true
+		end
 		local ra = Rarities.ByName[a.Rarity]
 		local rb = Rarities.ByName[b.Rarity]
 		local oa = if ra then ra.Order else 0

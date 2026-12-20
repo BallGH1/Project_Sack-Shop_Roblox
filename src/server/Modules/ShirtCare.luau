@@ -33,7 +33,7 @@ end
 local function setCondition(shirt, newCondition: number)
 	local oldMultiplier = ShirtRules.ConditionMultiplier(shirt.Condition)
 	local newMultiplier = ShirtRules.ConditionMultiplier(newCondition)
-	local priceMin, priceMax = ShirtRules.GetPriceRange(shirt.Rarity, newCondition)
+	local priceMin, priceMax = ShirtRules.GetPriceRange(shirt.Rarity, newCondition, shirt.Gold)
 	shirt.Condition = newCondition
 	shirt.TrueValue = math.clamp(math.round(shirt.TrueValue / oldMultiplier * newMultiplier), priceMin, priceMax)
 	shirt.PriceMin = priceMin

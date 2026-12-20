@@ -299,7 +299,7 @@ local function runMinigame(shirt, defectId: string, info)
 		return image
 	end
 	if imageId > 0 then
-		frontImage(imageId, "Shirt", 1, 0.15)
+		frontImage(imageId, "Shirt", 1, 0.15).ImageColor3 = ShirtCard.GetTint(template)
 	end
 	-- ผ้าทอเป็นลายตาราง (ให้ดูเป็นผ้า)
 	for i = 1, 11 do

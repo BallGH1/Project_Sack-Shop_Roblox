@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
+local ShirtRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("ShirtRules"))
 local GameConfig = require(Config:WaitForChild("GameConfig"))
 local Rarities = require(Config:WaitForChild("Rarities"))
 local SackTypes = require(Config:WaitForChild("SackTypes"))
@@ -210,6 +211,14 @@ local function buildInventoryWindow()
 	for i, rarity in Rarities.List do
 		addFilter(i, rarity.Name, rarity.Name, rarity.Color)
 	end
+	local odds = Theme.Button(body, "🎲 อัตราสุ่ม", "secondary", UDim2.fromOffset(118, 30))
+	odds.AnchorPoint = Vector2.new(1, 0)
+	odds.Position = UDim2.new(1, 0, 0, 18)
+	odds.TextSize = 15
+	odds.Activated:Connect(function()
+		inventoryWindow:Close()
+		dropRateWindow:Open()
+	end)
 	filterButtons.All.Stroke.Transparency = 0
 	filterButtons.All.Button.BackgroundColor3 = Theme.Colors.Stroke
 
@@ -282,6 +291,19 @@ local function buildDropRateWindow()
 		Text = ("กันดวงซวย: เปิดกระสอบแบบเดียวกันติดกัน %d ใบแล้วไม่เจอ Rare ขึ้นไปเลย ใบที่ %d การันตี Rare ขึ้นไปอย่างน้อย 1 ตัว"):format(
 			GameConfig.Sacks.PityOpens,
 			GameConfig.Sacks.PityOpens + 1
+		),
+	})
+	Theme.Text(scroll, {
+		LayoutOrder = 0,
+		Size = UDim2.new(1, -8, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y,
+		TextWrapped = true,
+		TextSize = 16,
+		TextColor3 = ShirtRules.GoldColor,
+		Text = ("⭐ ป้ายทอง: เสื้อทุกตัวจากกระสอบทุกแบบมีโอกาส 1 ใน %d (%g%%) ที่จะเป็นป้ายทอง มูลค่า %d เท่าของปกติ"):format(
+			ShirtRules.GoldOdds,
+			100 / ShirtRules.GoldOdds,
+			ShirtRules.GoldValue
 		),
 	})
 
@@ -375,20 +397,11 @@ function InventoryController:Start()
 	local _, setInventoryActive = HudController:AddButton(1, "Inventory", "คลังเสื้อ", Enum.KeyCode.G, Color3.fromRGB(240, 138, 44), function()
 		inventoryWindow:Toggle()
 	end)
-	local _, setDropActive = HudController:AddButton(8, "DropRate", "อัตราสุ่ม", nil, Color3.fromRGB(214, 58, 106), function()
-		dropRateWindow:Toggle()
-	end)
 	inventoryWindow.Opened:Connect(function()
 		setInventoryActive(true)
 	end)
 	inventoryWindow.Closed:Connect(function()
 		setInventoryActive(false)
-	end)
-	dropRateWindow.Opened:Connect(function()
-		setDropActive(true)
-	end)
-	dropRateWindow.Closed:Connect(function()
-		setDropActive(false)
 	end)
 
 	-- เปิดกระสอบได้เสื้อใหม่ ถ้าคลังเปิดอยู่ให้รีเฟรช

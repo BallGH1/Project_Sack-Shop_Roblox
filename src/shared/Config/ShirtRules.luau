@@ -17,6 +17,11 @@ local ShirtRules = {}
 
 ShirtRules.FineCondition = 90 -- สภาพตั้งแต่นี้ขึ้นไปได้ช่อง "สภาพดี" ในอัลบั้ม
 
+-- เสื้อป้ายทอง: เสื้อทุกตัวจากกระสอบทุกแบบมีโอกาสเท่ากัน มูลค่าคูณตามนี้ (พนักงานและออเดอร์ส่งของจะไม่แตะ)
+ShirtRules.GoldOdds = 500 -- 1 ใน กี่ตัว
+ShirtRules.GoldValue = 8
+ShirtRules.GoldColor = Color3.fromRGB(255, 205, 72)
+
 -- ชนิดตำหนิ (ข้อ 6 ของ GDD: ตำหนิแต่ละชนิดซ่อมด้วยเครื่องคนละแบบ)
 -- Enabled = false → ไม่สุ่มให้เสื้อใหม่ (เก็บโค้ด/รูปไว้ เปิดกลับได้ทีหลัง)
 ShirtRules.Defects = {
@@ -113,9 +118,9 @@ end
 
 -- ช่วงราคาที่ผู้เล่นเห็น (ยังไม่ส่งเกรด) = ช่วงของ rarity × ตัวคูณสภาพ
 -- trueValue จริงจะอยู่ในช่วงนี้เสมอ
-function ShirtRules.GetPriceRange(rarityName: string, condition: number): (number, number)
+function ShirtRules.GetPriceRange(rarityName: string, condition: number, gold: boolean?): (number, number)
 	local rarity = Rarities.Get(rarityName)
-	local multiplier = ShirtRules.ConditionMultiplier(condition)
+	local multiplier = ShirtRules.ConditionMultiplier(condition) * (if gold then ShirtRules.GoldValue else 1)
 	return math.floor(rarity.MinPrice * multiplier), math.ceil(rarity.MaxPrice * multiplier)
 end
 

@@ -78,6 +78,9 @@ function ShirtModel.Build(shirt, fit: Vector2?): (Model, Vector3)
 		mesh.MeshType = Enum.MeshType.FileMesh
 		mesh.MeshId = "rbxassetid://" .. shape.MeshId
 		mesh.TextureId = "rbxassetid://" .. textureId
+		if template.Tint then
+			mesh.VertexColor = Vector3.new(template.Tint.R, template.Tint.G, template.Tint.B)
+		end
 		-- ผ้ายืด: ยืดโมเดลให้กว้างขึ้น/สั้นลง (หายไปหลังเย็บซ่อม)
 		local stretch = if table.find(shirt.Defects or {}, "stretched") then DefectOverlays.StretchScale else Vector3.one
 		mesh.Scale = Vector3.one * scale * stretch
@@ -160,6 +163,23 @@ function ShirtModel.Build(shirt, fit: Vector2?): (Model, Vector3)
 		local hole = piece("Hole", Vector3.new(width, width * 0.24, 0.02), at * CFrame.new(0, 0, -0.012), Color3.fromRGB(22, 18, 16))
 		hole.Material = Enum.Material.SmoothPlastic
 		hole.CastShadow = false
+	end
+
+	-- ป้ายทองห้อยที่คอเสื้อ กับประกายรอบตัว
+	if shirt.Gold then
+		local tag = piece("GoldTag", Vector3.new(0.42, 0.6, 0.05) * scale, CFrame.new(shirtSize.X * 0.2, shirtSize.Y * 0.18, -shirtSize.Z / 2 - 0.1) * CFrame.Angles(0, 0, math.rad(-12)), ShirtRules.GoldColor)
+		tag.Material = Enum.Material.Foil
+		tag.Reflectance = 0.15
+		tag.CastShadow = false
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		sparkle.Color = ColorSequence.new(ShirtRules.GoldColor)
+		sparkle.Size = NumberSequence.new(0.22, 0)
+		sparkle.Lifetime = NumberRange.new(0.8, 1.4)
+		sparkle.Rate = 7
+		sparkle.Speed = NumberRange.new(0.2, 0.6)
+		sparkle.LightEmission = 0.8
+		sparkle.Parent = body
 	end
 
 	model.PrimaryPart = body

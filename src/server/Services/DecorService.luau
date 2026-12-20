@@ -19,6 +19,7 @@ local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local FurnitureBuilder = require(ReplicatedStorage.Shared.Building.FurnitureBuilder)
 local PlacementRules = require(ReplicatedStorage.Shared.Building.PlacementRules)
 local PathCheck = require(ReplicatedStorage.Shared.Building.PathCheck)
+local OwnerProps = require(script.Parent.Parent.Modules.OwnerProps)
 local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
@@ -155,6 +156,7 @@ local function spawnFurniture(player: Player, plot: Model, id: string, entry): M
 	model:PivotTo(cframe)
 	model.Parent = getFolder(plot)
 	ShopService:SetupFurnitureSlots(player, plot, id, model, def)
+	OwnerProps.Apply(player, model)
 	return model
 end
 
@@ -172,6 +174,9 @@ local function place(player: Player, data, plot: Model, typeId: any, payload: an
 	end
 	if def.MaxCount and countType(data, def.Id) >= def.MaxCount then
 		return false, ("มี%sได้สูงสุด %d อัน"):format(def.DisplayName, def.MaxCount)
+	end
+	if def.Reward and not data.Rewards[def.Id] then
+		return false, "ของรางวัล ต้องเก็บเสื้อในอัลบั้มให้ครบหมวดก่อน"
 	end
 	-- ซื้อเคาน์เตอร์ใหม่ = เปลี่ยนแทนอันเดิม (คืนเงินอันเดิมให้ตามปกติ)
 	local oldId, oldEntry, oldDef, oldModel = nil, nil, nil, nil
@@ -207,7 +212,7 @@ local function place(player: Player, data, plot: Model, typeId: any, payload: an
 		return false, PathCheck.BlockedMessage
 	end
 	-- ตรวจครบแล้วค่อยหักเงิน (ไม่มี yield ระหว่างนี้)
-	if not DataService:TrySpend(player, def.Price, "BuyFurniture") then
+	if def.Price > 0 and not DataService:TrySpend(player, def.Price, "BuyFurniture") then
 		return false, "เงินไม่พอ! ต้องใช้ " .. formatMoney(def.Price)
 	end
 	local message = "วาง" .. def.DisplayName .. "แล้ว!"

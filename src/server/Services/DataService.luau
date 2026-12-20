@@ -335,6 +335,11 @@ function DataService:GetData(player: Player): { [string]: any }?
 	return profile and profile.Data
 end
 
+-- ใช้ที่เก็บชั่วคราวอยู่ไหม (Studio ที่ยังไม่เปิดสิทธิ์ DataStore)
+function DataService:IsMock(): boolean
+	return usingMock
+end
+
 function DataService:IsLoaded(player: Player): boolean
 	return profiles[player] ~= nil
 end

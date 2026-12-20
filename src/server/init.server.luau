@@ -13,6 +13,7 @@ local LOAD_ORDER = {
 	"LedgerService", -- จดว่าร้านขายได้เท่าไหร่ ใครทำอะไร ลูกค้าหายเพราะอะไร
 	"WorldService", -- ต้องอยู่หลัง Plot/Sack (สร้างเมืองรอบร้านและโรงงาน)
 	"InventoryService",
+	"AlbumService", -- รางวัลอัลบั้ม ประกาศของหายาก
 	"SackOpenService",
 	"ShopService",
 	"BuildService", -- ที่ดิน/ผนังของร้าน (DecorService เรียกสร้างก่อนวางของ)
@@ -27,6 +28,8 @@ local LOAD_ORDER = {
 	"ManageService", -- จ้างคน โฆษณา ป้ายเปิดปิดร้าน สรุปยอด
 	"DeliveryService", -- กระดานงานส่งของ คนรับของ ไรเดอร์
 	"ParkingService", -- ลูกค้าขับรถมาจอดหน้าร้าน
+	"DailyService", -- ภารกิจรายวัน
+	"RankService", -- อันดับร้าน ไปเที่ยวร้านคนอื่น
 	"VehicleService", -- ซาเล้งขนกระสอบ (หลัง SackService และ NPCService: ใช้ collision group ของลูกค้า)
 }
 

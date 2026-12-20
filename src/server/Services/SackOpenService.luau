@@ -12,6 +12,8 @@ local DataService = require(script.Parent.DataService)
 local SackService = require(script.Parent.SackService)
 local InventoryService = require(script.Parent.InventoryService)
 local ShirtGenerator = require(script.Parent.Parent.Modules.ShirtGenerator)
+local AlbumService = require(script.Parent.AlbumService)
+local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
 local Notify = require(script.Parent.Parent.Modules.Notify)
 
 local SackOpenService = {}
@@ -51,6 +53,8 @@ local function onOpenRequested(player: Player, sack)
 	data.Stats.SacksOpened += 1
 
 	sackOpenedRemote:FireClient(player, sackType.Id, public)
+	GameEvents.Fire(player, "SackOpened", { TypeId = sackType.Id, Shirts = shirts })
+	AlbumService:Announce(player, shirts)
 end
 
 function SackOpenService:Init()

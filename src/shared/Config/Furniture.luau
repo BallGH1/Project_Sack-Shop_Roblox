@@ -49,6 +49,7 @@ export type FurnitureDef = {
 	ShirtCapacity: number?,
 	MaxCount: number?, -- มีได้ร้านละกี่อัน
 	FrontEdge: boolean?, -- ต้องวางชิดขอบแปลงฝั่งถนน
+	Beauty: number?, -- กำหนดความสวยเอง (ไม่ใส่ = คิดจากราคา)
 	Reward: string?, -- หมวดเสื้อที่ต้องสะสมครบถึงจะได้ (ของรางวัล วางฟรี ไม่มีขาย)
 }
 
@@ -70,7 +71,7 @@ local Categories: { Category } = {
 	{ Id = "Counter", DisplayName = "เคาน์เตอร์", IconKey = "CatCounter", Color = Color3.fromRGB(170, 90, 200) },
 	{ Id = "Machines", DisplayName = "เครื่องจักร", IconKey = "CatMachines", Color = Color3.fromRGB(70, 160, 200) },
 	{ Id = "Storage", DisplayName = "ที่เก็บของ", IconKey = "CatStorage", Color = Color3.fromRGB(150, 112, 72) },
-	{ Id = "Decor", DisplayName = "ของแต่งร้าน", IconKey = "CatDecor", Color = Color3.fromRGB(96, 160, 90), Groups = { "ต้นไม้", "แสงไฟ", "เฟอร์นิเจอร์", "รูปและป้าย", "พรม", "ของโชว์", "นอกร้าน" } },
+	{ Id = "Decor", DisplayName = "ของแต่งร้าน", IconKey = "CatDecor", Color = Color3.fromRGB(96, 160, 90), Groups = { "ต้นไม้", "แสงไฟ", "เฟอร์นิเจอร์", "รูปและป้าย", "พรม", "ของโชว์", "นอกร้าน", "ของอวดรวย", "รางวัลอัลบั้ม" } },
 }
 
 local List: { FurnitureDef } = {
@@ -440,7 +441,7 @@ local Starter = {
 local ById: { [string]: FurnitureDef } = {}
 for _, def in List do
 	assert(ById[def.Id] == nil, "Furniture: duplicate Id " .. def.Id)
-	assert(def.Slots >= 0 and def.Price > 0, "Furniture: bad Slots/Price on " .. def.Id)
+	assert(def.Slots >= 0 and (def.Price > 0 or def.Reward ~= nil), "Furniture: bad Slots/Price on " .. def.Id)
 	ById[def.Id] = def
 end
 
@@ -467,6 +468,9 @@ local Furniture = {
 function Furniture.BeautyOf(def: FurnitureDef): number
 	if def.Category ~= "Decor" or def.Role == "Parking" then
 		return 0
+	end
+	if def.Beauty then
+		return def.Beauty
 	end
 	return math.max(1, math.round((def.Price / 25) ^ 0.72))
 end

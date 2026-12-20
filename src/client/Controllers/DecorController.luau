@@ -19,6 +19,7 @@ local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("Config"):WaitForChild("GameConfig"))
 local Furniture = require(Shared.Config:WaitForChild("Furniture"))
 local CustomerConfig = require(Shared.Config:WaitForChild("CustomerConfig"))
+local ShirtCategories = require(Shared.Config:WaitForChild("ShirtCategories"))
 local UIIcons = require(Shared.Config:WaitForChild("UIIcons"))
 local FurnitureBuilder = require(Shared:WaitForChild("Building"):WaitForChild("FurnitureBuilder"))
 local PlacementRules = require(Shared.Building:WaitForChild("PlacementRules"))
@@ -403,7 +404,7 @@ local function startPlacing(def, moveId: string?, original: Model?)
 	showPlacementBar(true)
 	local rotateButton = hintBar:FindFirstChild("Rotate", true) :: TextButton
 	rotateButton.Visible = def.Surface == "Floor"
-	setPlacingTitle(def.DisplayName, if moveId then "ย้ายของ" else Theme.FormatMoney(def.Price))
+	setPlacingTitle(def.DisplayName, if moveId then "ย้ายของ" elseif def.Reward then "ของรางวัล" else Theme.FormatMoney(def.Price))
 	setPlacingThumb(def)
 	if moveId then
 		setControls(if def.Surface == "Floor" then "คลิก:วางตรงนี้|R:หมุน|Q:ยกเลิก" else "คลิก:วางตรงนี้|Q:ยกเลิก")
@@ -1125,6 +1126,14 @@ local function hideTooltip()
 	end
 end
 
+-- ของรางวัลดูที่ปลดล็อกหรือยัง ของอื่นดูที่เงิน
+local function canAfford(info: CardInfo): boolean
+	if info.Def.Reward then
+		return Players.LocalPlayer:GetAttribute("Reward_" .. info.Def.Id) == true
+	end
+	return money() >= info.Price
+end
+
 local function showTooltip(info: CardInfo)
 	local def = info.Def
 	tooltipTitle.Text = def.DisplayName
@@ -1138,8 +1147,13 @@ local function showTooltip(info: CardInfo)
 		tag(tooltipTags, fact, index)
 	end
 	tooltipDesc.Text = def.Description or ""
-	local affordable = money() >= def.Price
-	tooltipPrice.Text = (if info.IsBuild then buildPriceText(def) else Theme.FormatMoney(def.Price)) .. (if affordable then "" else "   เงินยังไม่พอ")
+	local affordable = canAfford(info)
+	if def.Reward then
+		local category = ShirtCategories.Get(def.Reward)
+		tooltipPrice.Text = if affordable then "ได้แล้ว วางฟรี" else ("เก็บอัลบั้มหมวด%sให้ครบ"):format(if category then category.Name else "นี้")
+	else
+		tooltipPrice.Text = (if info.IsBuild then buildPriceText(def) else Theme.FormatMoney(def.Price)) .. (if affordable then "" else "   เงินยังไม่พอ")
+	end
 	tooltipPrice.TextColor3 = if affordable then C.Green else C.Red
 	local card = info.Card
 	local view = workspace.CurrentCamera.ViewportSize
@@ -1235,10 +1249,9 @@ function refreshCatalog(playIn: boolean)
 	end
 	local query = string.lower(searchBox.Text or "")
 	local searching = query:match("%S") ~= nil
-	local cash = money()
 	local visible: { CardInfo } = {}
 	for _, info in cards do
-		local affordable = cash >= info.Price
+		local affordable = canAfford(info)
 		local match
 		if searching then
 			match = string.find(string.lower(info.Name), query, 1, true) ~= nil
@@ -1293,7 +1306,7 @@ function refreshCatalog(playIn: boolean)
 		for _, info in visible do
 			if not info.Preview then
 				info.Preview = info.MakePreview()
-				paintCard(info, money() >= info.Price)
+				paintCard(info, canAfford(info))
 				built += 1
 				if built % 6 == 0 then
 					task.wait()
@@ -1482,7 +1495,7 @@ local function makeCard(def, isBuild: boolean, order: number): CardInfo
 		Font = FONT_TITLE,
 		TextSize = 20,
 		TextColor3 = Color3.new(1, 1, 1),
-		Text = if isBuild then buildPriceText(def) else Theme.FormatMoney(def.Price),
+		Text = if isBuild then buildPriceText(def) elseif def.Reward then "รางวัลอัลบั้ม" else Theme.FormatMoney(def.Price),
 	})
 
 	local scale = Instance.new("UIScale")

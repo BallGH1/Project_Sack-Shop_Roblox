@@ -22,6 +22,7 @@ export type ShirtTemplate = {
 	ShirtImageId: number,
 	Shape: string,
 	TextureId: number,
+	Tint: Color3?, -- ย้อมสีทับรูป (nil = สีเดิมของรูป)
 }
 
 local List: { ShirtTemplate } = {
@@ -57,8 +58,67 @@ local List: { ShirtTemplate } = {
 	{ Id = "first_print_band", DisplayName = "Thunder Tongue First Press", Rarity = "Mythic", Category = "Grail", Weight = 1, ShirtAssetId = 0, GraphicId = 75039109254517, ShirtImageId = 89096333609345, Shape = "Tee", TextureId = 95822074475470 },
 }
 
+-- แบบที่ย้อมสีจากรูปเดิม (Base = ใช้ทรงและรูปของแบบไหน) เพิ่มแบบใหม่ได้โดยไม่ต้องอัปโหลดรูป
+--   สีย้อมเป็นการคูณ: รูปสีอ่อนออกมาตรงสี รูปสีเข้มจะเข้มลงอีก
+--   มีรูปจริงเมื่อไหร่ ย้ายขึ้นไปตารางบนแล้วใส่ TextureId แทนได้เลย (Id ห้ามเปลี่ยน อยู่ในเซฟผู้เล่น)
+type Variant = { Id: string, DisplayName: string, Rarity: string, Category: string, Weight: number, Base: string, Tint: Color3 }
+local Variants: { Variant } = {
+	-- Common
+	{ Id = "plain_sky", DisplayName = "Sky Blue Tee", Rarity = "Common", Category = "Basic", Weight = 2, Base = "plain_white", Tint = Color3.fromRGB(130, 190, 240) },
+	{ Id = "plain_mint", DisplayName = "Mint Tee", Rarity = "Common", Category = "Basic", Weight = 2, Base = "plain_white", Tint = Color3.fromRGB(150, 225, 180) },
+	{ Id = "plain_sunny", DisplayName = "Sunny Yellow Tee", Rarity = "Common", Category = "Basic", Weight = 2, Base = "plain_white", Tint = Color3.fromRGB(250, 215, 95) },
+	{ Id = "plain_coral", DisplayName = "Coral Tee", Rarity = "Common", Category = "Basic", Weight = 2, Base = "plain_white", Tint = Color3.fromRGB(250, 135, 120) },
+	{ Id = "sunset_polo", DisplayName = "Sunset Striped Polo", Rarity = "Common", Category = "Basic", Weight = 2, Base = "striped_polo", Tint = Color3.fromRGB(255, 170, 120) },
+	{ Id = "night_market_tee", DisplayName = "Night Market Souvenir Tee", Rarity = "Common", Category = "Travel", Weight = 2, Base = "souvenir_tee", Tint = Color3.fromRGB(255, 205, 150) },
+	-- Uncommon
+	{ Id = "maroon_hoodie", DisplayName = "Maroon College Hoodie", Rarity = "Uncommon", Category = "College", Weight = 2, Base = "college_hoodie", Tint = Color3.fromRGB(225, 90, 105) },
+	{ Id = "forest_hoodie", DisplayName = "Forest College Hoodie", Rarity = "Uncommon", Category = "College", Weight = 1, Base = "college_hoodie", Tint = Color3.fromRGB(115, 200, 130) },
+	{ Id = "olive_knit", DisplayName = "Olive Cable Knit", Rarity = "Uncommon", Category = "Knit", Weight = 1, Base = "cable_knit", Tint = Color3.fromRGB(140, 255, 170) },
+	{ Id = "away_jersey", DisplayName = "Rollers Away Jersey", Rarity = "Uncommon", Category = "Sport", Weight = 2, Base = "retro_jersey", Tint = Color3.fromRGB(140, 195, 255) },
+	{ Id = "ferry_souvenir", DisplayName = "Old Ferry Souvenir Tee", Rarity = "Uncommon", Category = "Travel", Weight = 2, Base = "souvenir_tee", Tint = Color3.fromRGB(150, 255, 225) },
+	-- Rare
+	{ Id = "royal_hoodie", DisplayName = "Royal Crest Hoodie", Rarity = "Rare", Category = "College", Weight = 1, Base = "college_hoodie", Tint = Color3.fromRGB(95, 130, 255) },
+	{ Id = "blood_moon_skull", DisplayName = "Boneyard Blood Moon Tee", Rarity = "Rare", Category = "Band", Weight = 2, Base = "vintage_band_a", Tint = Color3.fromRGB(255, 110, 100) },
+	{ Id = "winter_night_knit", DisplayName = "Winter Night Sweater", Rarity = "Rare", Category = "Knit", Weight = 1, Base = "nordic_sweater", Tint = Color3.fromRGB(150, 190, 255) },
+	{ Id = "champion_jersey", DisplayName = "Rollers Champion Jersey", Rarity = "Rare", Category = "Sport", Weight = 1, Base = "retro_jersey", Tint = Color3.fromRGB(255, 215, 90) },
+	{ Id = "starblade_rerun", DisplayName = "Starblade Rerun Tee", Rarity = "Rare", Category = "Cartoon", Weight = 2, Base = "anime_promo", Tint = Color3.fromRGB(120, 235, 255) },
+	-- Epic
+	{ Id = "starblade_movie", DisplayName = "Starblade Movie Premiere Tee", Rarity = "Epic", Category = "Cartoon", Weight = 1, Base = "anime_promo", Tint = Color3.fromRGB(255, 150, 190) },
+	{ Id = "homecoming_varsity", DisplayName = "Homecoming Varsity Jacket", Rarity = "Epic", Category = "College", Weight = 1, Base = "varsity_jacket", Tint = Color3.fromRGB(255, 195, 90) },
+	{ Id = "neon_wolves_dawn", DisplayName = "Neon Wolves Dawn Tour", Rarity = "Epic", Category = "Band", Weight = 1, Base = "tour_tee_1985", Tint = Color3.fromRGB(255, 180, 120) },
+	-- Legendary
+	{ Id = "gold_racing", DisplayName = "Sack Racing Champion Jacket", Rarity = "Legendary", Category = "Sport", Weight = 1, Base = "racing_jacket_90s", Tint = Color3.fromRGB(255, 200, 70) },
+	-- Mythic
+	{ Id = "prototype_pink", DisplayName = "Prototype Sample No. 2", Rarity = "Mythic", Category = "Grail", Weight = 1, Base = "prototype_sample", Tint = Color3.fromRGB(255, 165, 200) },
+}
+for _, variant in Variants do
+	local base: ShirtTemplate? = nil
+	for _, template in List do
+		if template.Id == variant.Base then
+			base = template
+			break
+		end
+	end
+	assert(base, "ShirtTemplates: unknown Base on " .. variant.Id)
+	table.insert(List, {
+		Id = variant.Id,
+		DisplayName = variant.DisplayName,
+		Rarity = variant.Rarity,
+		Category = variant.Category,
+		Weight = variant.Weight,
+		ShirtAssetId = 0,
+		GraphicId = base.GraphicId,
+		ShirtImageId = base.ShirtImageId,
+		Shape = base.Shape,
+		TextureId = base.TextureId,
+		Tint = variant.Tint,
+	})
+end
+
 local ById: { [string]: ShirtTemplate } = {}
 local ByRarity: { [string]: { ShirtTemplate } } = {}
+
+local ByCategory: { [string]: { ShirtTemplate } } = {}
 
 for _, rarity in Rarities.List do
 	ByRarity[rarity.Name] = {}
@@ -71,6 +131,8 @@ for _, template in List do
 	assert(GarmentShapes[template.Shape], "ShirtTemplates: unknown Shape on " .. template.Id)
 	ById[template.Id] = template
 	table.insert(ByRarity[template.Rarity], template)
+	ByCategory[template.Category] = ByCategory[template.Category] or {}
+	table.insert(ByCategory[template.Category], template)
 end
 
 -- ทุก rarity ต้องมีเสื้ออย่างน้อย 1 แบบ ไม่งั้นสุ่มได้ rarity นั้นแล้วจะไม่มีเสื้อให้
@@ -82,6 +144,7 @@ local ShirtTemplates = {
 	List = List,
 	ById = ById,
 	ByRarity = ByRarity,
+	ByCategory = ByCategory,
 }
 
 function ShirtTemplates.Get(id: string): ShirtTemplate?

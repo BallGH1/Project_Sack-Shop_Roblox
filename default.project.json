@@ -68,6 +68,15 @@
         "DeliveryChanged": {
           "$className": "RemoteEvent"
         },
+        "DailyAction": {
+          "$className": "RemoteFunction"
+        },
+        "DailyChanged": {
+          "$className": "RemoteEvent"
+        },
+        "RankAction": {
+          "$className": "RemoteFunction"
+        },
         "SaveSettings": {
           "$className": "RemoteEvent"
         }

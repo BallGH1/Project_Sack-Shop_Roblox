@@ -5,7 +5,7 @@ local VehicleKit = require(script.Parent.VehicleKit)
 
 local SalengBuilder = {}
 
-local C = {
+local PLAIN = {
 	Frame = Color3.fromRGB(44, 120, 116),
 	Wood = Color3.fromRGB(158, 116, 76),
 	WoodDark = Color3.fromRGB(116, 82, 54),
@@ -16,9 +16,21 @@ local C = {
 	Cream = Color3.fromRGB(240, 226, 196),
 	Light = Color3.fromRGB(255, 236, 180),
 }
+local GOLD = {
+	Frame = Color3.fromRGB(226, 176, 66),
+	Wood = Color3.fromRGB(255, 214, 110),
+	WoodDark = Color3.fromRGB(214, 160, 54),
+	Rust = Color3.fromRGB(255, 232, 160),
+	Rim = Color3.fromRGB(255, 240, 200),
+	Saddle = Color3.fromRGB(122, 24, 36),
+	Red = Color3.fromRGB(150, 24, 40),
+	Cream = Color3.fromRGB(255, 220, 120),
+	Light = Color3.fromRGB(255, 246, 210),
+}
 local M = Enum.Material
 
-function SalengBuilder.Build(capacity: number): Model
+function SalengBuilder.Build(capacity: number, gold: boolean?): Model
+	local C = if gold then GOLD else PLAIN
 	local kit = VehicleKit.New("Saleng", Vector3.new(5, 2, 9.6))
 	local box, tube, style, hinge, attachTo = kit.Box, kit.Tube, kit.Style, kit.Hinge, kit.AttachTo
 
@@ -80,7 +92,32 @@ function SalengBuilder.Build(capacity: number): Model
 		CFrame.new(-1.25, bedTop, bedZ) * CFrame.Angles(0, math.pi / 2, 0),
 		CFrame.new(1.25, bedTop, bedZ) * CFrame.Angles(0, math.pi / 2, 0),
 		CFrame.new(0, bedTop + 2.5, bedZ),
+		-- ตั้งแต่ใบที่ 4 (ซาเล้งทอง) ซ้อนเป็นกองสูง
+		CFrame.new(-1.25, bedTop + 5, bedZ) * CFrame.Angles(0, math.pi / 2, 0),
+		CFrame.new(1.25, bedTop + 5, bedZ) * CFrame.Angles(0, math.pi / 2, 0),
+		CFrame.new(0, bedTop + 7.5, bedZ),
+		CFrame.new(-1.25, bedTop + 10, bedZ) * CFrame.Angles(0, math.pi / 2, 0),
+		CFrame.new(1.25, bedTop + 10, bedZ) * CFrame.Angles(0, math.pi / 2, 0),
+		CFrame.new(0, bedTop + 12.5, bedZ),
+		CFrame.new(0, bedTop + 15, bedZ),
 	}, capacity)
+	if gold then
+		for _, part in kit.Model:GetDescendants() do
+			if part:IsA("BasePart") and (part.Color == C.Frame or part.Color == C.Wood or part.Color == C.WoodDark or part.Color == C.Cream) then
+				part.Material = M.Metal
+				part.Reflectance = 0.18
+			end
+		end
+		local sparkle = Instance.new("ParticleEmitter")
+		sparkle.Texture = "rbxasset://textures/particles/sparkles_main.dds"
+		sparkle.Color = ColorSequence.new(C.Wood)
+		sparkle.Size = NumberSequence.new(0.35, 0)
+		sparkle.Lifetime = NumberRange.new(0.6, 1.2)
+		sparkle.Rate = 14
+		sparkle.Speed = NumberRange.new(0.5, 1.5)
+		sparkle.LightEmission = 0.8
+		sparkle.Parent = kit.Root
+	end
 	return kit.Model
 end
 

@@ -29,7 +29,9 @@ local Notify = require(script.Parent.Parent.Modules.Notify)
 local CONFIG = GameConfig.Saleng
 local VEHICLE_GROUP = "Vehicles"
 local PLAYER_GROUP = "PlayerCharacters"
-local BUILDERS = { Saleng = SalengBuilder.Build, Truck = TruckBuilder.Build } -- [VehicleConfig.Id]
+local BUILDERS = { Saleng = SalengBuilder.Build, Truck = TruckBuilder.Build, GoldSaleng = function(capacity: number)
+	return SalengBuilder.Build(capacity, true)
+end } -- [VehicleConfig.Id]
 local PLOT_HALF = 80
 
 local VehicleService = {}

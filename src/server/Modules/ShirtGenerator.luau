@@ -30,6 +30,7 @@ export type Shirt = {
 	Grade: number, -- 0 = ยังไม่ส่งเกรด
 	SourceSack: string,
 	AcquiredAt: number,
+	Gold: boolean?, -- ป้ายทอง
 }
 
 export type PublicShirt = {
@@ -156,8 +157,10 @@ function ShirtGenerator.RollOne(sackType, weights: { [string]: number }?): Shirt
 	local condition = math.clamp(math.round(triangular(c.Min, c.Max, c.Mode)), 1, 100)
 
 	local baseValue = triangular(rarity.MinPrice, rarity.MaxPrice, (rarity.MinPrice + rarity.MaxPrice) / 2)
-	local priceMin, priceMax = ShirtRules.GetPriceRange(rarityName, condition)
-	local trueValue = math.clamp(math.round(baseValue * ShirtRules.ConditionMultiplier(condition)), priceMin, priceMax)
+	local gold = rng:NextInteger(1, ShirtRules.GoldOdds) == 1
+	local priceMin, priceMax = ShirtRules.GetPriceRange(rarityName, condition, gold)
+	local value = baseValue * ShirtRules.ConditionMultiplier(condition) * (if gold then ShirtRules.GoldValue else 1)
+	local trueValue = math.clamp(math.round(value), priceMin, priceMax)
 
 	return {
 		Id = HttpService:GenerateGUID(false),
@@ -172,6 +175,7 @@ function ShirtGenerator.RollOne(sackType, weights: { [string]: number }?): Shirt
 		Grade = 0,
 		SourceSack = sackType.Id,
 		AcquiredAt = os.time(),
+		Gold = if gold then true else nil,
 	}
 end
 
@@ -230,6 +234,7 @@ function ShirtGenerator.ToPublic(shirt: Shirt): PublicShirt
 		HeardPrice = shirt.HeardPrice,
 		IsGraded = shirt.IsGraded,
 		Grade = shirt.Grade,
+		Gold = shirt.Gold,
 		TrueValue = if shirt.IsGraded then shirt.TrueValue else nil,
 	}
 end

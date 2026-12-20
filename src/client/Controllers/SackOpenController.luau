@@ -24,6 +24,7 @@ local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local Rarities = require(Config:WaitForChild("Rarities"))
 local SackTypes = require(Config:WaitForChild("SackTypes"))
 local SackArt = require(Config:WaitForChild("SackArt"))
+local ShirtRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("ShirtRules"))
 local ShirtCard = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("ShirtCard"))
 local ShirtViewport = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("ShirtViewport"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
@@ -967,7 +968,11 @@ local function holdFor(seconds: number)
 end
 
 local function reveal(shirt, index: number, total: number)
-	local rarity = Rarities.ByName[shirt.Rarity] or Rarities.List[1]
+	local rarity: any = Rarities.ByName[shirt.Rarity] or Rarities.List[1]
+	if shirt.Gold then
+		-- ป้ายทอง: ลุ้นยาวและแสงทองเสมอ แม้เป็นเสื้อ Common
+		rarity = { Name = "⭐ ป้ายทอง " .. rarity.Name, Color = ShirtRules.GoldColor, Order = math.max(rarity.Order, 5) }
+	end
 	local order = rarity.Order
 	local v = viewport()
 

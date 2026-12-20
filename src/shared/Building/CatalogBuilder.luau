@@ -1552,6 +1552,279 @@ return function(kit)
 	end
 
 	-----------------------------------------------------------------
+	-- ของอวดรวย
+	-----------------------------------------------------------------
+	local function shiny(p: Part): Part
+		p.Reflectance = 0.22
+		return p
+	end
+	local function spray(p: Part, rate, speed, size)
+		local e = Instance.new("ParticleEmitter")
+		e.Texture = "rbxasset://textures/particles/smoke_main.dds"
+		e.Color = ColorSequence.new(rgb(220, 244, 255))
+		e.Size = NumberSequence.new(size, size * 0.3)
+		e.Transparency = NumberSequence.new(0.35, 1)
+		e.Lifetime = NumberRange.new(0.8, 1.2)
+		e.Rate = rate
+		e.Speed = NumberRange.new(speed, speed * 1.3)
+		e.SpreadAngle = Vector2.new(16, 16)
+		e.Acceleration = v(0, -18, 0)
+		e.Parent = p
+	end
+	function items.GrandFountain(k)
+		local water = rgb(110, 200, 235)
+		local y = 0
+		for _, tier in { { 14, 1.8 }, { 8, 1 }, { 4.6, 0.8 } } do
+			local d, h = tier[1], tier[2]
+			k.c(0, y + h / 2, 0, d, h, WHITE, MARBLE)
+			shiny(k.c(0, y + h, 0, d + 0.3, 0.3, GOLD, METAL))
+			k.c(0, y + h + 0.12, 0, d - 1, 0.1, water, GLASS).Transparency = 0.15
+			y += h
+			if d > 5 then
+				shiny(k.c(0, y + 1.5, 0, 1.6, 3, GOLD, METAL))
+				y += 3
+			end
+		end
+		for ring = 0, 1 do
+			local radius, height, from = 4.3 - ring * 1.9, 3, 3.3 + ring * 4
+			for i = 0, 11 do
+				local a = i * math.pi / 6
+				k.b(math.cos(a) * radius, from, math.sin(a) * radius, 0.14, height, 0.5, water, GLASS, CFrame.Angles(0, -a, 0)).Transparency = 0.5
+			end
+		end
+		shiny(k.s(0, y + 0.9, 0, 1.4, GOLD, METAL))
+		spray(k.s(0, y + 1.6, 0, 0.5, water, GLASS), 40, 8, 0.6)
+		for i = 0, 5 do
+			local a = i * math.pi / 3
+			k.light(k.s(math.cos(a) * 6, 2, math.sin(a) * 6, 0.45, rgb(255, 226, 150), NEON), rgb(255, 214, 130), 9, 0.9)
+		end
+		k.solid(13.6, 2, 13.6)
+		k.solid(7.6, 7, 7.6)
+	end
+	function items.NeonGiant(k)
+		for _, x in { -6, 6 } do
+			k.b(x, 5, 0.6, 1, 10, 1, IRON, METAL)
+			k.b(x, 0.4, 0.4, 2.6, 0.8, 3.2, rgb(130, 130, 134), kit.material("Concrete"))
+		end
+		k.b(0, 14, 0.5, 15.6, 8, 1, rgb(28, 26, 36), METAL)
+		for i, color in { PINK, YELLOW } do
+			k.frame(0, 14, -0.1 - i * 0.05, 15.8 - i * 0.7, 8.2 - i * 0.7, 0.22, 0.2, color, NEON)
+		end
+		local board = k.b(0, 13.1, -0.06, 14, 4.6, 0.1, rgb(28, 26, 36))
+		k.text(board, "THRIFT KING", rgb(255, 120, 190), Enum.Font.FredokaOne)
+		local label = board:FindFirstChildWhichIsA("TextLabel", true)
+		label.Name = "OwnerName" -- DecorService ใส่ชื่อเจ้าของร้านให้
+		label.Parent.LightInfluence = 0
+		label.Parent.Brightness = 2
+		local top = k.b(0, 16.6, -0.06, 10, 1.8, 0.1, rgb(28, 26, 36))
+		k.text(top, "ร้านเสื้อของ", rgb(120, 225, 255), Enum.Font.FredokaOne)
+		local topGui = top:FindFirstChildWhichIsA("SurfaceGui")
+		topGui.LightInfluence = 0
+		topGui.Brightness = 2
+		for i = 0, 8 do
+			k.s(-7.2 + i * 1.8, 18.3, 0.3, 0.6, if i % 2 == 0 then YELLOW else PINK, NEON)
+		end
+		k.light(k.b(0, 10, -0.1, 14, 0.2, 0.2, PINK, NEON), PINK, 26, 1.8)
+		k.solid(2, 10, 2, -6, 0.5)
+		k.solid(2, 10, 2, 6, 0.5)
+	end
+	function items.OwnerStatue(k)
+		k.b(0, 0.6, 0, 9, 1.2, 9, WHITE, MARBLE)
+		k.b(0, 2.4, 0, 7, 2.4, 7, BLACK, MARBLE)
+		shiny(k.b(0, 3.75, 0, 7.4, 0.3, 7.4, GOLD, METAL))
+		local plate = shiny(k.b(0, 2.4, -3.54, 5, 1.5, 0.1, GOLD, METAL))
+		k.text(plate, "เจ้าของร้าน", rgb(70, 44, 10))
+		plate:FindFirstChildWhichIsA("TextLabel", true).Name = "OwnerName"
+		-- หุ่นทองชั่วคราว (DecorService เปลี่ยนเป็นตัวละครเจ้าของจริง)
+		local before = #k.Model:GetChildren()
+		for _, x in { -0.9, 0.9 } do
+			shiny(k.b(x, 6.2, 0, 1.7, 4.6, 1.8, GOLD, METAL))
+			shiny(k.b(x * 3, 11, 0, 1.6, 4.4, 1.7, GOLD, METAL))
+		end
+		shiny(k.b(0, 10.8, 0, 3.7, 4.6, 1.9, GOLD, METAL))
+		shiny(k.s(0, 14.6, 0, 2.8, GOLD, METAL))
+		for index, child in k.Model:GetChildren() do
+			if index > before then
+				child.Name = "Placeholder"
+			end
+		end
+		hidden(k.Model, "StatueSpot", Vector3.one, CFrame.new(0, -k.H / 2 + 3.9, 0))
+		for _, x in { -3.9, 3.9 } do
+			k.light(k.s(x, 1.5, -3.9, 0.5, C.Light, NEON), rgb(255, 214, 130), 16, 1.2)
+		end
+		k.solid(9, 4, 9)
+		k.solid(4, 15, 3)
+	end
+
+	-----------------------------------------------------------------
+	-- รางวัลอัลบั้ม
+	-----------------------------------------------------------------
+	function items.MannequinTrio(k)
+		k.b(0, 0.25, 0, 8, 0.5, 3.4, OAK, PLANKS)
+		for i, color in { rgb(130, 190, 240), WHITE, rgb(250, 135, 120) } do
+			local x = (i - 2) * 2.5
+			local z = if i == 2 then -0.4 else 0.2
+			k.c(x, 1.6, z, 0.2, 2.4, IRON, METAL)
+			k.b(x, 4.1, z, 1.5, 2.4, 0.9, color, FABRIC)
+			for _, side in { -1, 1 } do
+				k.b(x + side * 0.95, 4.75, z, 0.7, 0.9, 0.8, color, FABRIC, CFrame.Angles(0, 0, side * rad(24)))
+			end
+			k.c(x, 5.5, z, 0.5, 0.6, CREAM)
+			k.s(x, 6.4, z, 1.3, CREAM)
+		end
+		for i, x in { -3.6, 3.6 } do
+			k.light(k.s(x, 0.7, -1.4, 0.3, C.Light, NEON), C.Light, 8, 0.8)
+		end
+		k.solid()
+	end
+	function items.BalloonRide(k)
+		for i = 0, 11 do
+			local a = i * math.pi / 6
+			k.b(math.cos(a) * 1.6, 11.6, math.sin(a) * 1.6, 3.2, 6.4, 1.7, if i % 2 == 0 then RED else CREAM, FABRIC, CFrame.Angles(0, -a, 0))
+		end
+		k.s(0, 12.4, 0, 6.3, ORANGE, FABRIC)
+		k.c(0, 7.9, 0, 2.6, 1.2, BLUE, FABRIC)
+		for _, x in { -1, 1 } do
+			for _, z in { -1, 1 } do
+				k.rod(v(x * 0.95, 5.2, z * 0.95), v(x * 1.2, 8.2, z * 1.2), 0.08, WALNUT, WOOD)
+			end
+		end
+		k.b(0, 4.4, 0, 2.4, 1.8, 2.4, rgb(184, 132, 78), FABRIC)
+		k.b(0, 5.35, 0, 2.6, 0.2, 2.6, WALNUT, WOOD)
+		k.light(k.s(0, 6.6, 0, 0.5, ORANGE, NEON), ORANGE, 12, 1)
+		k.rod(v(0, 0.4, 0), v(0, 3.6, 0), 0.1, CREAM, FABRIC)
+		k.b(0, 0.3, 0, 1.4, 0.6, 1.4, rgb(130, 130, 134), kit.material("Concrete"))
+		k.solid(1.6, 6, 1.6)
+	end
+	function items.GiantYarn(k)
+		local yarn = rgb(224, 110, 130)
+		k.s(0, 3, 0, 5.6, yarn, FABRIC)
+		for i = 0, 5 do
+			k.c(0, 3, 0, 5.7, 0.28, yarn:Lerp(WHITE, 0.25), FABRIC, CFrame.Angles(rad(i * 30), 0, rad(25 + i * 12)))
+		end
+		k.rod(v(-3, 6.4, -1), v(2.2, 1.6, 1.6), 0.34, PINE, WOOD)
+		k.rod(v(3, 6.6, -1), v(-2, 1.4, 1.6), 0.34, PINE, WOOD)
+		k.s(-3, 6.4, -1, 0.7, RED)
+		k.s(3, 6.6, -1, 0.7, RED)
+		k.rod(v(1.5, 0.2, -2), v(3.4, 0.2, -2.8), 0.28, yarn, FABRIC)
+		k.solid(5, 5.6, 5)
+	end
+	function items.HoopStand(k)
+		k.b(0, 0.5, 1.4, 4, 1, 2.2, BLUE, METAL)
+		k.b(0, 5.5, 1.6, 0.6, 9.6, 0.6, IRON, METAL)
+		k.b(0, 9.8, 0.6, 0.4, 0.4, 2, IRON, METAL)
+		k.b(0, 10.6, -0.4, 6, 4, 0.2, WHITE)
+		k.frame(0, 10.6, -0.52, 6, 4, 0.22, 0.08, RED)
+		k.frame(0, 10, -0.54, 2, 1.5, 0.16, 0.08, RED)
+		for i = 0, 11 do
+			local a = i * math.pi / 6
+			k.b(math.cos(a) * 0.95, 9.1, -1.6 + math.sin(a) * 0.95, 0.16, 0.16, 0.56, ORANGE, METAL, CFrame.Angles(0, -a, 0))
+			k.b(math.cos(a) * 0.8, 8.3, -1.6 + math.sin(a) * 0.8, 0.06, 1.5, 0.06, WHITE, FABRIC)
+		end
+		k.s(1.2, 1, -1.4, 1.5, rgb(222, 118, 52), LEATHER)
+		k.text(k.b(0, 11.8, -0.54, 4, 0.8, 0.06, WHITE), "ROLLERS 23", BLUE)
+		k.solid(4, 10, 2.2, 0, 1.4)
+	end
+	function items.CampusClock(k)
+		local brick = rgb(168, 84, 66)
+		k.b(0, 0.4, 0, 5, 0.8, 5, rgb(190, 184, 172), kit.material("Limestone"))
+		k.b(0, 6, 0, 3.6, 10.4, 3.6, brick, kit.material("Brick"))
+		k.b(0, 11.4, 0, 4.4, 0.5, 4.4, CREAM)
+		k.b(0, 9, -1.84, 2.4, 2.4, 0.06, CREAM)
+		k.cz(0, 9, -1.9, 2.4, 0.1, WHITE)
+		k.b(0, 9.4, -1.98, 0.14, 0.9, 0.04, BLACK)
+		k.b(0.3, 9, -1.98, 0.7, 0.14, 0.04, BLACK)
+		k.b(0, 2.3, -1.84, 1.6, 2.8, 0.08, WALNUT, WOOD)
+		for _, x in { -1.5, 1.5 } do
+			for _, z in { -1.5, 1.5 } do
+				k.b(x, 12.6, z, 0.4, 2, 0.4, CREAM)
+			end
+		end
+		k.s(0, 12.7, 0, 1.2, GOLD, METAL).Reflectance = 0.2
+		for i = 0, 3 do
+			k.b(0, 13.8 + i * 0.5, 0, 4.4 - i * 1.1, 0.5, 4.4 - i * 1.1, rgb(62, 92, 84), SLATE)
+		end
+		k.solid(4.6, 12, 4.6)
+	end
+	function items.RobotHero(k)
+		for _, x in { -1.2, 1.2 } do
+			k.b(x, 0.5, -0.3, 1.8, 1, 2.8, RED, METAL)
+			k.b(x, 2.6, 0, 1.4, 3.4, 1.5, WHITE, METAL)
+			k.b(x * 2.3, 8.9, 0, 1.8, 1.4, 2, BLUE, METAL)
+		end
+		k.b(0, 4.7, 0, 3.4, 1.2, 2, BLUE, METAL)
+		k.b(0, 7.2, 0, 4.2, 4, 2.6, WHITE, METAL)
+		k.b(0, 7.8, -1.35, 2.6, 1.6, 0.2, RED, METAL)
+		k.s(0, 7.8, -1.4, 0.9, rgb(120, 235, 255), NEON)
+		-- แขนขวาชูขึ้น แขนซ้ายเท้าเอว
+		k.b(2.9, 10.6, 0, 1.1, 2.6, 1.2, WHITE, METAL)
+		k.b(2.9, 12.1, 0, 1.4, 1, 1.5, RED, METAL)
+		k.b(-2.9, 7, -0.2, 1.1, 2.6, 1.2, WHITE, METAL)
+		k.b(-2.5, 5.6, -0.6, 1.4, 1, 1.5, RED, METAL)
+		k.b(0, 10.3, 0, 2, 1.9, 2, WHITE, METAL)
+		k.light(k.b(0, 10.4, -1.04, 1.5, 0.4, 0.1, rgb(120, 235, 255), NEON), rgb(120, 235, 255), 12, 1)
+		for _, x in { -0.7, 0.7 } do
+			k.b(x, 11.7, -0.2, 0.25, 1.4, 0.25, YELLOW, METAL, CFrame.Angles(0, 0, -x * 0.6))
+		end
+		k.solid(5, 11, 2.8)
+	end
+	function items.ConcertStage(k)
+		k.b(0, 0.6, 0, 14, 1.2, 8, rgb(40, 38, 46), WOOD)
+		k.b(0, 1.22, 0, 13.6, 0.06, 7.6, rgb(80, 60, 50), PLANKS)
+		for _, x in { -6.6, 6.6 } do
+			k.b(x, 5.6, 3.4, 0.5, 8.8, 0.5, STEEL, METAL)
+			for i = 0, 1 do
+				k.b(x * 0.9, 2.2 + i * 1.9, 1.9, 1.7, 1.8, 1.6, BLACK)
+				k.cz(x * 0.9, 2.2 + i * 1.9, 1.06, 1.3, 0.1, rgb(80, 82, 90))
+			end
+		end
+		k.b(0, 9.8, 3.4, 13.7, 0.5, 0.5, STEEL, METAL)
+		for i, color in { PINK, TEAL, YELLOW, PURPLE } do
+			local x = -5 + (i - 1) * 3.3
+			k.light(k.cz(x, 9.2, 2.9, 0.8, 0.6, color, NEON), color, 14, 1.2)
+		end
+		local back = k.b(0, 5.8, 3.6, 12.4, 7, 0.2, rgb(30, 26, 44), FABRIC)
+		k.text(back, "RUSTY SACKS", rgb(255, 170, 70), Enum.Font.Bangers)
+		-- กลองชุด
+		k.cz(0, 2.6, 1.2, 2.6, 1.6, RED)
+		k.cz(0, 2.6, 0.36, 2.2, 0.08, WHITE)
+		for _, x in { -1.6, 1.6 } do
+			k.c(x, 2.9, 0.6, 1.4, 0.9, RED)
+			k.c(x * 1.5, 4.4, 1, 1.8, 0.08, GOLD, METAL)
+			k.c(x * 1.5, 2.8, 1, 0.1, 3.2, STEEL, METAL)
+		end
+		-- กีตาร์กับไมค์
+		k.b(-3.8, 2.6, -0.6, 1.3, 1.7, 0.3, rgb(60, 130, 200), nil, CFrame.Angles(0, 0, rad(14)))
+		k.b(-4.35, 4.6, -0.6, 0.28, 2.8, 0.16, WALNUT, WOOD, CFrame.Angles(0, 0, rad(14)))
+		k.c(1.8, 3, -2.4, 0.12, 3.6, STEEL, METAL)
+		k.s(1.8, 5, -2.4, 0.5, BLACK, METAL)
+		k.solid(14, 1.2, 8)
+		k.solid(13, 8, 3, 0, 2.2)
+	end
+	function items.TreasureVault(k)
+		k.b(0, 0.3, 0, 8, 0.6, 6, BLACK, MARBLE)
+		k.b(0, 1.9, 0.2, 6, 2.6, 4, rgb(122, 72, 38), PLANKS)
+		for _, x in { -2.85, 0, 2.85 } do
+			shiny(k.b(x, 1.95, 0.2, 0.5, 2.8, 4.2, GOLD, METAL))
+		end
+		shiny(k.b(0, 3.2, 0.2, 6.3, 0.3, 4.3, GOLD, METAL))
+		k.b(0, 5.2, 2, 6, 3.2, 1, rgb(122, 72, 38), PLANKS, CFrame.Angles(rad(-18), 0, 0))
+		k.frame(0, 5.2, 1.45, 6.2, 3.3, 0.35, 0.3, GOLD, METAL)
+		shiny(k.b(0, 2.2, -1.95, 1, 1.1, 0.2, GOLD, METAL))
+		for i = 0, 17 do
+			local a = i * 2.4
+			local r = 0.4 + (i % 6) * 0.36
+			k.c(math.cos(a) * r * 1.3, 3.4 + (i % 3) * 0.18, 0.1 + math.sin(a) * r * 0.8, 0.8, 0.14, GOLD, METAL, CFrame.Angles(rad((i * 37) % 50 - 25), 0, rad((i * 53) % 50 - 25)))
+		end
+		for i, color in { rgb(150, 230, 255), rgb(255, 110, 150), rgb(130, 240, 160), rgb(200, 140, 255) } do
+			local gem = k.b(-2.1 + (i - 1) * 1.4, 4, -0.2 + (i % 2) * 0.5, 0.75, 0.75, 0.75, color, GLASS, CFrame.Angles(rad(45), 0, rad(35)))
+			gem.Transparency, gem.Reflectance = 0.1, 0.3
+		end
+		k.light(k.s(0, 3.5, 0, 0.6, rgb(255, 236, 170), NEON), rgb(255, 220, 130), 20, 2)
+		k.solid(7, 6, 5)
+	end
+
+	-----------------------------------------------------------------
 	function CatalogBuilder.Build(model: Model, def): boolean
 		local builder = items[def.Id]
 		if not builder then
