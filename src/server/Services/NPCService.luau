@@ -26,6 +26,7 @@ local Players = game:GetService("Players")
 local PathfindingService = game:GetService("PathfindingService")
 local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
+local RunService = game:GetService("RunService")
 
 local CustomerConfig = require(ReplicatedStorage.Shared.Config.CustomerConfig)
 local Rarities = require(ReplicatedStorage.Shared.Config.Rarities)
@@ -362,30 +363,47 @@ local function hideWant(npc: Model)
 	end
 end
 
--- เดินไปที่จุดหมาย ถ้าติดนานเกินไปวาร์ปไปเลย (กันลูกค้าค้างกลางทาง)
-local function walkTo(npc: Model, target: Vector3)
+-- เดินไปที่จุดหมาย เช็กทุกเฟรม
+--   passing = จุดระหว่างทาง: เข้าใกล้พอก็ไปจุดต่อไปเลย ไม่รอ MoveToFinished (รอแล้วลูกค้าจะยืนชะงักทุกจุด)
+--   ไม่ขยับเข้าใกล้เลยเกิน STUCK_TIME วินาที วาร์ปไปเลย (กันลูกค้าค้างกลางทาง)
+local PASS_RADIUS = 1
+local STUCK_TIME = 3
+local MOVE_REFRESH = 4 -- MoveTo หมดเวลาเองที่ 8 วินาที ต้องสั่งซ้ำก่อน
+
+local function walkTo(npc: Model, target: Vector3, passing: boolean?)
 	local humanoid = npc:FindFirstChildOfClass("Humanoid")
-	if not humanoid or not npc.Parent then
+	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not humanoid or not root then
 		return
 	end
-	local done, reached = false, false
+	local best, stuckFor, sinceMove = math.huge, 0, math.huge
+	local arrived = false -- จุดสุดท้าย: Humanoid หยุดเองก่อนถึงจุดพอดีเล็กน้อย ต้องถามจากมัน
 	local connection = humanoid.MoveToFinished:Connect(function(success)
-		done, reached = true, success
+		arrived = arrived or success
 	end)
-	humanoid:MoveTo(target)
-	local elapsed = 0
-	while not done and elapsed < 12 and npc.Parent do
-		elapsed += task.wait(0.2)
-	end
-	connection:Disconnect()
-	if not reached and npc.Parent then
-		npc:PivotTo(CFrame.new(target + Vector3.new(0, 3, 0)))
-		local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
-		if root then
+	while npc.Parent and not arrived do
+		local offset = target - root.Position
+		local distance = Vector3.new(offset.X, 0, offset.Z).Magnitude
+		if passing and distance <= PASS_RADIUS then
+			break
+		end
+		if distance < best - 0.1 then
+			best, stuckFor = distance, 0
+		elseif stuckFor > STUCK_TIME then
+			npc:PivotTo(root.CFrame.Rotation + target + Vector3.new(0, 3, 0))
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.AssemblyAngularVelocity = Vector3.zero
+			break
 		end
+		if sinceMove >= MOVE_REFRESH then
+			humanoid:MoveTo(target)
+			sinceMove = 0
+		end
+		local dt = RunService.Heartbeat:Wait()
+		stuckFor += dt
+		sinceMove += dt
 	end
+	connection:Disconnect()
 end
 
 -- เดินแบบหาทางอ้อมของที่ขวาง (ของตกแต่งที่ผู้เล่นวางเอง) ถ้าหาทางไม่ได้เดินตรง ๆ
@@ -398,17 +416,15 @@ local function walkPath(npc: Model, target: Vector3)
 		AgentRadius = 1.4, -- 1.6 เดินผ่านประตูกว้าง 5 ไม่ได้ (navmesh ปัดขนาด) · 1.4 ผ่านช่องกว้าง ≥ 4 (วัดแล้ว)
 		AgentHeight = 5,
 		AgentCanJump = false,
-		WaypointSpacing = 4,
+		WaypointSpacing = math.huge, -- เอาเฉพาะจุดที่ต้องเลี้ยว
 	})
 	local ok = pcall(function()
 		path:ComputeAsync(root.Position, target)
 	end)
 	if ok and path.Status == Enum.PathStatus.Success then
-		for _, waypoint in path:GetWaypoints() do
-			if not npc.Parent then
-				return
-			end
-			walkTo(npc, waypoint.Position)
+		local waypoints = path:GetWaypoints()
+		for i = 2, #waypoints do -- จุดแรกคือที่ยืนอยู่แล้ว
+			walkTo(npc, waypoints[i].Position, i < #waypoints)
 		end
 	else
 		walkTo(npc, target)
@@ -609,10 +625,26 @@ local function dropHeldShirt(npc: Model)
 	end
 end
 
+-- ค่อย ๆ หันไปทางเป้าหมาย (หันทันทีดูกระตุก)
+local TURN_TIME = 0.25
+
 local function faceTowards(npc: Model, target: Vector3)
 	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root and (Vector3.new(target.X, root.Position.Y, target.Z) - root.Position).Magnitude > 0.1 then
-		root.CFrame = CFrame.lookAt(root.Position, Vector3.new(target.X, root.Position.Y, target.Z))
+	if not root then
+		return
+	end
+	local flat = Vector3.new(target.X - root.Position.X, 0, target.Z - root.Position.Z)
+	if flat.Magnitude < 0.1 then
+		return
+	end
+	local from, goal = root.CFrame.Rotation, CFrame.lookAt(Vector3.zero, flat)
+	if from.LookVector:Dot(goal.LookVector) > 0.995 then
+		return
+	end
+	local elapsed = 0
+	while elapsed < TURN_TIME and npc.Parent do
+		elapsed += RunService.Heartbeat:Wait()
+		root.CFrame = from:Lerp(goal, math.min(elapsed / TURN_TIME, 1)) + root.Position
 	end
 end
 
@@ -1146,11 +1178,11 @@ local function runPasser(player: Player, plot: Model)
 	end
 	startAnimations(npc)
 
-	-- เดินตรงไปตามทางเท้า (แบ่งช่วงสั้น ๆ เพราะ MoveTo หมดเวลาที่ 8 วินาที)
+	-- เดินตรงไปตามทางเท้า (แบ่งช่วงเพื่อเช็กว่าร้านยังอยู่ เดินผ่านรอยต่อโดยไม่หยุด)
 	local function strollTo(targetX: number)
 		while stillValid() and math.abs(targetX - x) > 0.5 do
 			x += math.clamp(targetX - x, -40, 40)
-			walkTo(npc, onSidewalk(x))
+			walkTo(npc, onSidewalk(x), true)
 		end
 	end
 
