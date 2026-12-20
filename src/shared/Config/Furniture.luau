@@ -13,6 +13,11 @@
 -- Fixed      : (ไม่บังคับ) ย้ายได้แต่เก็บ/ขายคืนไม่ได้
 -- Hidden     : (ไม่บังคับ) ไม่ขายในแผงตกแต่ง (ได้จากของเริ่มต้นเท่านั้น)
 --
+-- Group      : (ไม่บังคับ) หมวดย่อยในแผง (ดู Category.Groups)
+-- MaxCustomers / Patience : เฉพาะเคาน์เตอร์ = ลูกค้าพร้อมกันสูงสุด / วินาทีที่ยอมรอคิดเงิน
+--
+-- ของชุดใหญ่อยู่ใน Config/FurnitureCatalog (หลักตั้งราคาก็อยู่ที่นั่น) รวมเข้ามาในไฟล์นี้ตอนโหลด
+--
 -- หน้าตา: ถ้ามีโมเดลใน ReplicatedStorage.FurnitureModels.<Id> จะใช้โมเดลนั้น (แต่งใน Studio ได้)
 --         ไม่มีก็สร้างจากโค้ด (Shared/Building/FurnitureBuilder)
 --
@@ -35,25 +40,31 @@ export type FurnitureDef = {
 	Hidden: boolean?,
 	Capacity: number?,
 	Duration: number?,
+	Group: string?,
+	MaxCustomers: number?,
+	Patience: number?,
 }
+
+local GameConfig = require(script.Parent.GameConfig)
 
 export type Category = {
 	Id: string,
 	DisplayName: string,
 	IconKey: string, -- คีย์ใน Config/UIIcons
 	Color: Color3,
+	Groups: { string }?, -- หมวดย่อย (แถบด้านซ้ายของแผง)
 }
 
 -- หมวดในแผงตกแต่ง (เรียงตามลำดับที่แสดง)
 local Categories: { Category } = {
 	-- หมวดก่อสร้าง (ที่ดิน/ผนัง/ประตู/หน้าต่าง) ของอยู่ใน Config/BuildConfig ไม่ใช่ในไฟล์นี้
-	{ Id = "Build", DisplayName = "ก่อสร้าง", IconKey = "CatBuild", Color = Color3.fromRGB(205, 120, 60) },
+	{ Id = "Build", DisplayName = "ก่อสร้าง", IconKey = "CatBuild", Color = Color3.fromRGB(205, 120, 60), Groups = require(script.Parent.BuildConfig).Groups },
 	{ Id = "Racks", DisplayName = "ราวแขวน", IconKey = "CatRacks", Color = Color3.fromRGB(58, 150, 220) },
 	{ Id = "Cases", DisplayName = "ตู้โชว์", IconKey = "CatCases", Color = Color3.fromRGB(64, 176, 110) },
 	{ Id = "Wall", DisplayName = "ติดผนัง", IconKey = "CatWall", Color = Color3.fromRGB(226, 150, 50) },
 	{ Id = "Counter", DisplayName = "เคาน์เตอร์", IconKey = "CatCounter", Color = Color3.fromRGB(170, 90, 200) },
 	{ Id = "Machines", DisplayName = "เครื่องจักร", IconKey = "CatMachines", Color = Color3.fromRGB(70, 160, 200) },
-	{ Id = "Decor", DisplayName = "ของแต่งร้าน", IconKey = "CatDecor", Color = Color3.fromRGB(96, 160, 90) },
+	{ Id = "Decor", DisplayName = "ของแต่งร้าน", IconKey = "CatDecor", Color = Color3.fromRGB(96, 160, 90), Groups = { "ต้นไม้", "แสงไฟ", "เฟอร์นิเจอร์", "รูปและป้าย", "พรม", "ของโชว์", "นอกร้าน" } },
 }
 
 local List: { FurnitureDef } = {
@@ -62,7 +73,7 @@ local List: { FurnitureDef } = {
 		DisplayName = "ราวท่อเหล็กเก่า",
 		Description = "ราวท่อเหล็กขึ้นสนิม ของติดร้านตั้งแต่แรก แขวนขายได้ 4 ตัว",
 		Icon = "🔩",
-		Price = 400,
+		Price = 350,
 		Surface = "Floor",
 		Size = Vector3.new(10.6, 6.4, 2.6),
 		Slots = 4,
@@ -74,7 +85,7 @@ local List: { FurnitureDef } = {
 		DisplayName = "ราวตากผ้า",
 		Description = "ราวเหล็กล้อเลื่อน แขวนขายได้ 4 ตัว",
 		Icon = "🧺",
-		Price = 1500,
+		Price = 500,
 		Surface = "Floor",
 		Size = Vector3.new(6.4, 7.2, 2.4),
 		Slots = 4,
@@ -86,7 +97,7 @@ local List: { FurnitureDef } = {
 		DisplayName = "กรอบรูปโชว์เสื้อ",
 		Description = "แขวนผนัง โชว์ 1 ตัว ลูกค้ายอมจ่ายเพิ่ม 5%",
 		Icon = "🖼️",
-		Price = 1200,
+		Price = 900,
 		Surface = "Wall",
 		Size = Vector3.new(3.4, 4, 0.5),
 		Slots = 1,
@@ -98,7 +109,7 @@ local List: { FurnitureDef } = {
 		DisplayName = "ตู้โชว์เสื้อ",
 		Description = "ตู้กระจกมีไฟ โชว์ 1 ตัว ลูกค้ายอมจ่ายเพิ่ม 10%",
 		Icon = "🗄️",
-		Price = 5000,
+		Price = 3300,
 		Surface = "Floor",
 		Size = Vector3.new(3.6, 7.4, 2.6),
 		Slots = 1,
@@ -111,7 +122,7 @@ local List: { FurnitureDef } = {
 		-- Size รวมพื้นที่ต่อคิวด้านหน้า (-Z) และที่ยืนแคชเชียร์ด้านหลัง ของอื่นจะได้ไม่วางขวางคิว
 		Description = "พาเลทซ้อน + กล่องเก็บเงิน ลูกค้าต่อคิวจ่ายเงินที่นี่ (ร้านละ 1 อัน)",
 		Icon = "🧾",
-		Price = 800,
+		Price = 500,
 		Surface = "Floor",
 		Size = Vector3.new(6.6, 5.2, 13),
 		Slots = 0,
@@ -119,6 +130,8 @@ local List: { FurnitureDef } = {
 		Category = "Counter",
 		Role = "Counter",
 		Unique = true,
+		MaxCustomers = 2,
+		Patience = 45,
 	},
 	{
 		Id = "SackZone",
@@ -141,7 +154,7 @@ local List: { FurnitureDef } = {
 		DisplayName = "เครื่องซักผ้าฝาบนมือสอง",
 		Description = "ซักคราบออกทีละ 1 ตัว รอบละ 60 วินาที",
 		Icon = "🧼",
-		Price = 2000,
+		Price = 550,
 		Surface = "Floor",
 		Size = Vector3.new(4.6, 5.4, 4.6),
 		Slots = 0,
@@ -156,7 +169,7 @@ local List: { FurnitureDef } = {
 		DisplayName = "เครื่องซักผ้าฝาหน้า",
 		Description = "ซักได้ 3 ตัว รอบละ 45 วินาที",
 		Icon = "🧼",
-		Price = 8000,
+		Price = 2400,
 		Surface = "Floor",
 		Size = Vector3.new(4.6, 5.6, 4.8),
 		Slots = 0,
@@ -171,7 +184,7 @@ local List: { FurnitureDef } = {
 		DisplayName = "เครื่องซักผ้าอุตสาหกรรม",
 		Description = "เครื่องใหญ่ ซักได้ 6 ตัว รอบละ 30 วินาที",
 		Icon = "🧼",
-		Price = 30000,
+		Price = 7000,
 		Surface = "Floor",
 		Size = Vector3.new(6.6, 7.4, 6.6),
 		Slots = 0,
@@ -188,7 +201,7 @@ local List: { FurnitureDef } = {
 		DisplayName = "หุ่นโชว์ชุด",
 		Description = "หุ่นจากร้านเย็บผ้า ใส่เสื้อโชว์ 1 ตัว ลูกค้ายอมจ่ายเพิ่ม 8%",
 		Icon = "👗",
-		Price = 2500,
+		Price = 2200,
 		Surface = "Floor",
 		Size = Vector3.new(1.9, 6.7, 1.6),
 		Slots = 1,
@@ -205,182 +218,201 @@ local List: { FurnitureDef } = {
 		DisplayName = "กระถางต้นไม้เล็ก",
 		Description = "พุ่มไม้ในกระถางดินเผา วางมุมร้านให้ดูสดชื่น",
 		Icon = "🌿",
-		Price = 300,
+		Price = 180,
 		Surface = "Floor",
 		Size = Vector3.new(2.9, 3.8, 3.0),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "ต้นไม้",
 	},
 	{
 		Id = "PottedTree",
 		DisplayName = "ต้นไม้ในกระถาง",
 		Description = "ต้นไม้ต้นเล็กในกระถางใหญ่",
 		Icon = "🌳",
-		Price = 900,
+		Price = 500,
 		Surface = "Floor",
 		Size = Vector3.new(4.0, 6.7, 4.3),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "ต้นไม้",
 	},
 	{
 		Id = "YardTree",
 		DisplayName = "ต้นไม้ใหญ่",
 		Description = "ต้นไม้ร่มรื่นแบบเดียวกับในเมือง ปลูกหน้าร้านหรือลานบ้าน",
 		Icon = "🌲",
-		Price = 1500,
+		Price = 900,
 		Surface = "Floor",
 		Size = Vector3.new(9.5, 12.1, 10.3),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "นอกร้าน",
 	},
 	{
 		Id = "FabricShelf",
 		DisplayName = "ชั้นวางผ้าพับ",
 		Description = "ชั้นไม้ยาวเต็มไปด้วยม้วนผ้าหลากสี จากร้านเย็บผ้า",
 		Icon = "🧶",
-		Price = 1800,
+		Price = 1200,
 		Surface = "Floor",
 		Size = Vector3.new(14.0, 8.3, 1.6),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "เฟอร์นิเจอร์",
 	},
 	{
 		Id = "WoodCrate",
 		DisplayName = "ลังไม้",
 		Description = "ลังไม้ขนของจากโกดังท่าเรือ",
 		Icon = "📦",
-		Price = 150,
+		Price = 60,
 		Surface = "Floor",
 		Size = Vector3.new(2.7, 2.7, 2.7),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "นอกร้าน",
 	},
 	{
 		Id = "OilDrum",
 		DisplayName = "ถังน้ำมันเก่า",
 		Description = "ถังเหล็กสีน้ำเงินจากท่าเรือ",
 		Icon = "🛢️",
-		Price = 200,
+		Price = 90,
 		Surface = "Floor",
 		Size = Vector3.new(2.4, 3.4, 2.4),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "นอกร้าน",
 	},
 	{
 		Id = "WoodPallet",
 		DisplayName = "พาเลทไม้",
 		Description = "พาเลทไม้วางพื้น",
 		Icon = "🟫",
-		Price = 120,
+		Price = 50,
 		Surface = "Floor",
 		Size = Vector3.new(4.5, 0.8, 4.4),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "นอกร้าน",
 	},
 	{
 		Id = "Rug",
 		DisplayName = "พรมปูพื้น",
 		Description = "พรมลายขอบ เดินทับได้",
 		Icon = "🟥",
-		Price = 400,
+		Price = 220,
 		Surface = "Floor",
 		Size = Vector3.new(7, 0.2, 4.5),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "พรม",
 	},
 	{
 		Id = "Bench",
 		DisplayName = "ม้านั่งไม้",
 		Description = "ม้านั่งไว้ให้ลูกค้านั่งพัก",
 		Icon = "🪑",
-		Price = 450,
+		Price = 220,
 		Surface = "Floor",
 		Size = Vector3.new(5, 2, 1.8),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "เฟอร์นิเจอร์",
 	},
 	{
 		Id = "FloorLamp",
 		DisplayName = "โคมไฟตั้งพื้น",
 		Description = "โคมไฟแสงอุ่น ส่องมุมร้าน",
 		Icon = "💡",
-		Price = 700,
+		Price = 350,
 		Surface = "Floor",
 		Size = Vector3.new(1.6, 6.2, 1.6),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "แสงไฟ",
 	},
 	{
 		Id = "StreetLamp",
 		DisplayName = "เสาไฟ",
 		Description = "เสาไฟแบบเดียวกับริมถนน ไว้หน้าร้าน",
 		Icon = "🏮",
-		Price = 1200,
+		Price = 600,
 		Surface = "Floor",
 		Size = Vector3.new(1.4, 11.5, 3.2),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "นอกร้าน",
 	},
 	{
 		Id = "Motorbike",
 		DisplayName = "มอเตอร์ไซค์",
 		Description = "จอดไว้หน้าร้าน แบบเดียวกับที่สถานีรถไฟ",
 		Icon = "🛵",
-		Price = 3500,
+		Price = 2200,
 		Surface = "Floor",
 		Size = Vector3.new(5.0, 2.9, 1.9),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "นอกร้าน",
 	},
 	{
 		Id = "WallLamp",
 		DisplayName = "โคมไฟติดผนัง",
 		Description = "โคมไฟกิ่งทองเหลือง ติดผนังด้านไหนก็ได้",
 		Icon = "🕯️",
-		Price = 500,
+		Price = 250,
 		Surface = "Wall",
 		Size = Vector3.new(1.2, 1.6, 1.0),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "แสงไฟ",
 	},
 	{
 		Id = "OpenSign",
 		DisplayName = "ป้ายไฟ OPEN",
 		Description = "ป้ายนีออนติดผนัง บอกลูกค้าว่าร้านเปิดแล้ว",
 		Icon = "🔆",
-		Price = 800,
+		Price = 400,
 		Surface = "Wall",
 		Size = Vector3.new(4.2, 1.6, 0.4),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "รูปและป้าย",
 	},
 	{
 		Id = "WallMirror",
 		DisplayName = "กระจกส่องตัว",
 		Description = "กระจกบานยาวกรอบไม้ ให้ลูกค้าลองเสื้อ",
 		Icon = "💠",
-		Price = 600,
+		Price = 350,
 		Surface = "Wall",
 		Size = Vector3.new(2.4, 5.5, 0.3),
 		Slots = 0,
 		PriceBonus = 0,
 		Category = "Decor",
+		Group = "รูปและป้าย",
 	},
 }
+
+for _, def in require(script.Parent.FurnitureCatalog) do
+	table.insert(List, def :: any)
+end
 
 -- ของเริ่มต้นของผู้เล่นใหม่ (ได้ฟรี ขายคืนไม่ได้เงิน) วางในห้องเริ่มต้น
 --   X/Z = ตำแหน่ง local ของแปลง (ดู Shared/Building/ShopGrid), Rot หมุนทีละ 90°
@@ -413,6 +445,41 @@ local Furniture = {
 	CategoryById = CategoryById,
 	Starter = Starter,
 }
+
+---------------------------------------------------------------------
+-- ความสวยของร้าน: ของแต่งร้านทำให้ลูกค้ามาถี่ขึ้น (ราคาสูง = สวยกว่า แต่คุ้มต่อบาทน้อยลงเรื่อย ๆ)
+---------------------------------------------------------------------
+
+function Furniture.BeautyOf(def: FurnitureDef): number
+	if def.Category ~= "Decor" then
+		return 0
+	end
+	return math.max(1, math.round((def.Price / 25) ^ 0.72))
+end
+
+-- รวมความสวยจากของที่วางในร้าน (ชิ้นแบบเดียวกันชิ้นที่ 2 ได้ครึ่งเดียว ชิ้นที่ 3 ได้หนึ่งในสาม ... ของหลากหลายคุ้มกว่า)
+function Furniture.ShopBeauty(furnitureFolder: Instance?): number
+	if not furnitureFolder then
+		return 0
+	end
+	local seen: { [string]: number } = {}
+	local total = 0
+	for _, model in furnitureFolder:GetChildren() do
+		local def = ById[model:GetAttribute("FurnitureType") or ""]
+		if def then
+			local n = (seen[def.Id] or 0) + 1
+			seen[def.Id] = n
+			total += Furniture.BeautyOf(def) / n
+		end
+	end
+	return math.round(total)
+end
+
+-- ลูกค้ามาถี่ขึ้นกี่เท่าของปกติ (0.25 = ถี่ขึ้น 25%)
+function Furniture.BeautySpeedup(beauty: number): number
+	local config = GameConfig.Decor
+	return config.BeautyMaxSpeedup * beauty / (beauty + config.BeautyHalf)
+end
 
 function Furniture.Get(id: string): FurnitureDef?
 	return ById[id]

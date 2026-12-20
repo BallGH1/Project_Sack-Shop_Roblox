@@ -1,7 +1,7 @@
 -- FurnitureBuilder: สร้างโมเดลของตกแต่งร้าน (ใช้ทั้งบน server ของจริง และบน client เป็นเงาตอนเลือกที่วาง/รูปไอคอน)
 --
 -- ถ้ามีโมเดลที่แต่งใน Studio ที่ ReplicatedStorage.FurnitureModels.<Id> จะ clone อันนั้น (ต้องมี Part ชื่อ Hitbox)
--- ไม่มีก็สร้างจากโค้ดด้านล่าง
+-- ไม่มีก็สร้างจากโค้ดด้านล่าง หรือใน CatalogBuilder (ของชุดใหญ่ใน Config/FurnitureCatalog)
 --
 -- โมเดลที่ได้: จุดกึ่งกลางอยู่ที่ (0,0,0) และ PrimaryPart = "Hitbox" (กล่องล่องหนขนาดเท่า def.Size)
 --   หน้าของเฟอร์นิเจอร์ = -Z (ลูกค้ายืนดูด้านนี้)
@@ -26,7 +26,8 @@ local M = {
 	Wood = material("Wood"),
 	Glass = material("Glass"),
 	Neon = material("Neon"),
-	Fabric = material("Fabric"),
+	Fabric = Enum.Material.SmoothPlastic, -- ผ้าผิวเรียบ (วัสดุ Fabric ของ Roblox ลายหยาบและมืดเมื่อมองไกล)
+	Carpet = material("Carpet"),
 	Plastic = Enum.Material.SmoothPlastic,
 }
 
@@ -235,12 +236,12 @@ local function frontDoor(model: Model, center: CFrame, outer: number, styleColor
 end
 
 -- เครื่องฝาหน้า (รุ่นอุตสาหกรรมใช้ร่วม): แผงควบคุมด้านบน ประตูกลมตรงกลาง แผงเก็บท่อด้านล่าง
-local function frontLoader(model: Model, size: Vector3, industrial: boolean)
+local function frontLoader(model: Model, size: Vector3, industrial: boolean, paintColor: Color3?)
 	local w, h, d = size.X, size.Y, size.Z
 	local s = w / 4.6 -- สเกลรายละเอียดตามความกว้าง
 	local bottom = -h / 2
 	local fz = -d / 2
-	local bodyColor = if industrial then Color3.fromRGB(176, 182, 190) else Color3.fromRGB(245, 245, 242)
+	local bodyColor = paintColor or (if industrial then Color3.fromRGB(176, 182, 190) else Color3.fromRGB(245, 245, 242))
 	local bodyMat = if industrial then M.Metal else M.Plastic
 	local trim = if industrial then Color3.fromRGB(70, 74, 82) else Color3.fromRGB(214, 218, 224)
 
@@ -367,6 +368,18 @@ function builders.WasherIndustrial(model: Model, size: Vector3)
 	frontLoader(model, size, true)
 end
 
+function builders.WasherMini(model: Model, size: Vector3)
+	frontLoader(model, size, false, Color3.fromRGB(250, 214, 120))
+end
+
+function builders.WasherRetro(model: Model, size: Vector3)
+	frontLoader(model, size, false, Color3.fromRGB(150, 206, 190))
+end
+
+function builders.WasherPro(model: Model, size: Vector3)
+	frontLoader(model, size, true, Color3.fromRGB(74, 104, 150))
+end
+
 -- ราวท่อเหล็กเก่าขึ้นสนิม (ของติดร้านตั้งแต่แรก): ท่อยาวตามแกน X เสื้อแขวนตั้งฉากกับราว
 function builders.RustyRack(model: Model, size: Vector3)
 	local bottom = -size.Y / 2
@@ -483,14 +496,14 @@ end
 -- พรม: บางมาก เดินทับได้ (ไม่ชน)
 function builders.Rug(model: Model, size: Vector3)
 	local bottom = -size.Y / 2
-	local border = part(model, "RugBorder", Vector3.new(size.X, 0.08, size.Z), CFrame.new(0, bottom + 0.04, 0), Color3.fromRGB(196, 160, 96), M.Fabric, false)
+	local border = part(model, "RugBorder", Vector3.new(size.X, 0.08, size.Z), CFrame.new(0, bottom + 0.04, 0), Color3.fromRGB(196, 160, 96), M.Carpet, false)
 	border.CastShadow = false
-	local field = part(model, "RugField", Vector3.new(size.X - 0.8, 0.09, size.Z - 0.8), CFrame.new(0, bottom + 0.045, 0), Color3.fromRGB(150, 52, 52), M.Fabric, false)
+	local field = part(model, "RugField", Vector3.new(size.X - 0.8, 0.09, size.Z - 0.8), CFrame.new(0, bottom + 0.045, 0), Color3.fromRGB(150, 52, 52), M.Carpet, false)
 	field.CastShadow = false
-	local center = part(model, "RugMotif", Vector3.new(1.6, 0.1, 1.6), CFrame.new(0, bottom + 0.05, 0) * CFrame.Angles(0, rad(45), 0), Color3.fromRGB(226, 196, 120), M.Fabric, false)
+	local center = part(model, "RugMotif", Vector3.new(1.6, 0.1, 1.6), CFrame.new(0, bottom + 0.05, 0) * CFrame.Angles(0, rad(45), 0), Color3.fromRGB(226, 196, 120), M.Carpet, false)
 	center.CastShadow = false
 	for _, x in { -size.X / 2 + 1.4, size.X / 2 - 1.4 } do
-		local dot = part(model, "RugDot", Vector3.new(0.7, 0.1, 0.7), CFrame.new(x, bottom + 0.05, 0) * CFrame.Angles(0, rad(45), 0), Color3.fromRGB(226, 196, 120), M.Fabric, false)
+		local dot = part(model, "RugDot", Vector3.new(0.7, 0.1, 0.7), CFrame.new(x, bottom + 0.05, 0) * CFrame.Angles(0, rad(45), 0), Color3.fromRGB(226, 196, 120), M.Carpet, false)
 		dot.CastShadow = false
 	end
 end
@@ -595,6 +608,15 @@ end
 
 ---------------------------------------------------------------------
 
+local CatalogBuilder = require(script.Parent.CatalogBuilder)({
+	part = part,
+	hidden = hidden,
+	slot = slot,
+	material = material,
+	C = C,
+	M = M,
+})
+
 -- โมเดลที่แต่งใน Studio (ReplicatedStorage.FurnitureModels.<Id>) ถ้ามี
 local function fromStudioModel(def): Model?
 	local folder = ReplicatedStorage:FindFirstChild("FurnitureModels")
@@ -649,11 +671,17 @@ function FurnitureBuilder.Build(def): Model
 	model.PrimaryPart = hitbox
 
 	local builder = builders[def.Id]
-	assert(builder, "FurnitureBuilder: no builder for " .. tostring(def.Id))
-	builder(model, def.Size)
+	if builder then
+		builder(model, def.Size)
+	else
+		assert(CatalogBuilder.Build(model, def), "FurnitureBuilder: no builder for " .. tostring(def.Id))
+	end
 
 	model:SetAttribute("FurnitureType", def.Id)
 	model:SetAttribute("PriceBonus", def.PriceBonus)
+	-- เคาน์เตอร์: จำนวนลูกค้าพร้อมกัน / เวลาที่ยอมรอ (NPCService อ่าน)
+	model:SetAttribute("MaxCustomers", def.MaxCustomers)
+	model:SetAttribute("Patience", def.Patience)
 	return model
 end
 

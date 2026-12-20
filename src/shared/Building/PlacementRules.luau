@@ -7,7 +7,7 @@
 --
 -- กติกา:
 --   ของวางพื้น  ทุกส่วนต้องอยู่บนช่องที่เป็นเจ้าของ ไม่ทับผนัง/ช่องประตู/ของอื่น
---   ของติดผนัง  ต้องติดผนังเต็ม (Kind = Wall) ของร้านเรา ฝั่งไหนก็ได้ (ป้ายหน้าร้านติดด้านนอกได้) ไม่เลยขอบผนัง
+--   ของติดผนัง  ต้องติดผนังทึบ (BuildConfig.CanHang) ของร้านเรา ฝั่งไหนก็ได้ (ป้ายหน้าร้านติดด้านนอกได้) ไม่เลยขอบผนัง
 --   ผนัง        ขอบต้องติดช่องที่เป็นเจ้าของอย่างน้อย 1 ฝั่ง ไม่ทับของ
 
 local Shared = script.Parent.Parent
@@ -165,8 +165,8 @@ function PlacementRules.Validate(plot: Instance, def, entry, cframe: CFrame, ign
 	if not wall then
 		return false, "ต้องติดบนผนังของร้าน"
 	end
-	if wall:GetAttribute("Kind") ~= "Wall" then
-		return false, "ติดได้เฉพาะผนังเต็ม (ไม่ใช่ประตู/หน้าต่าง)"
+	if not BuildConfig.CanHang(wall:GetAttribute("Kind")) then
+		return false, "ติดได้เฉพาะผนังทึบ (ไม่ใช่ประตู หน้าต่าง หรือรั้ว)"
 	end
 	if math.abs(entry.U) + def.Size.X / 2 > CELL / 2 - POST_CLEAR + 0.01 then
 		return false, "เลยขอบผนัง"

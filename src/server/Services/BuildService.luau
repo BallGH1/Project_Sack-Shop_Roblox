@@ -2,10 +2,13 @@
 --
 -- Remotes.BuildAction (RemoteFunction):
 --   ("BuyLand", cellKey)                       ซื้อช่อง "cx,cz" ที่ติดกับที่ดินเดิม
---   ("PlaceWalls", kind, { edgeKey })          ลากผนังหลายช่วงในครั้งเดียว (kind = Wall/Door/BigDoor/Window)
---                                              ขอบที่มีผนังชนิดอื่นอยู่แล้ว = เปลี่ยนชนิด (คืนเงินของเดิมตาม RefundRate, สีเดิมยังอยู่)
+--   ("PlaceWalls", kind, { edgeKey }, styleId?, colorIndex?)
+--                                              ลากผนังหลายช่วงในครั้งเดียว (kind = ชนิดใน BuildConfig ที่ IsWall)
+--                                              ขอบที่มีผนังชนิดอื่นอยู่แล้ว = เปลี่ยนชนิด (คืนเงินของเดิมตาม RefundRate)
+--                                              ไม่ส่ง styleId = ใช้วัสดุ/สีเดิมของผนังตรงนั้น
 --   ("RemoveWall", edgeKey)                    ทุบผนัง คืนเงิน RefundRate (ห้องเริ่มต้นได้ฟรี ทุบแล้วไม่ได้เงิน)
---   ("PlaceRoofs", { cellKey })                มุงหลังคาช่องที่เป็นเจ้าของ
+--   ("PlaceRoofs", { cellKey }, styleId?, colorIndex?)  มุงหลังคาช่องที่เป็นเจ้าของ
+--   วัสดุ/สีที่เลือกตอนวาง คิดเงินเพิ่มเท่าค่าทาสี (BuildConfig.FinishCost) แบบเริ่มต้นไม่คิดเพิ่ม
 --   ("RemoveRoofs", { cellKey })               รื้อหลังคา คืนเงิน RefundRate
 --   ("Paint", target, styleId, colorIndex, { key })  เปลี่ยนแบบ/สี target = "Wall" (edgeKey) | "Floor" | "Roof" (cellKey)
 --
@@ -32,7 +35,6 @@ local PlotService = require(script.Parent.PlotService)
 local BuildService = {}
 
 local REFUND_RATE = GameConfig.Decor.RefundRate
-local WALL_KINDS = { Wall = true, Door = true, BigDoor = true, Window = true }
 local PAINT_TARGETS = { Wall = "Walls", Floor = "Land", Roof = "Roofs" } -- target → ชื่อตารางในข้อมูลผู้เล่น
 
 local lastAction: { [Player]: number } = {}
@@ -73,6 +75,18 @@ local function colorOrNil(colorIndex: number): number?
 	return if colorIndex and colorIndex > 0 then colorIndex else nil
 end
 
+-- วัสดุ+สีที่ client เลือกก่อนวาง: ไม่ได้ส่งมา = (true, nil) ส่งมาผิด = (false)
+local function cleanLook(target: string, styleId: any, colorIndex: any): (boolean, { S: string, C: number? }?)
+	if styleId == nil then
+		return true, nil
+	end
+	local style = BuildConfig.GetStyle(target, styleId)
+	if not style or not BuildConfig.ValidColorIndex(colorIndex) then
+		return false, nil
+	end
+	return true, { S = style.Id, C = colorOrNil(colorIndex) }
+end
+
 ---------------------------------------------------------------------
 -- วาดของจริงในแปลง
 ---------------------------------------------------------------------
@@ -91,7 +105,7 @@ local function spawnCell(plot: Model, key: string, entry)
 	end
 	local x, z = ShopGrid.CellCenter(cx, cz)
 	local floor = StructureBuilder.BuildFloor(key, entry.F, entry.C)
-	floor.CFrame = frame * CFrame.new(x, BuildConfig.FloorTop - BuildConfig.FloorThickness / 2, z)
+	floor:PivotTo(frame * CFrame.new(x, BuildConfig.FloorTop - BuildConfig.FloorThickness / 2, z)) -- PivotTo: แผ่นลายตารางข้างในขยับตาม
 	floor.Parent = cells
 end
 
@@ -130,18 +144,27 @@ local function rebuildPosts(plot: Model)
 		return
 	end
 	posts:ClearAllChildren()
-	local seen = {}
+	-- ความสูงเสา = ผนังที่สูงสุดที่มาชนจุดนั้น (รั้วชนผนัง = เสาเต็ม, รั้วชนรั้ว = เสาเตี้ย)
+	local full = math.huge
+	local heights: { [string]: { Vertex: Vector2, Height: number } } = {}
 	for _, wall in walls:GetChildren() do
+		local item = BuildConfig.Get(wall:GetAttribute("Kind"))
+		local height = item and item.Height or full
 		for _, vertex in ShopGrid.EdgeVertices(wall.Name) do
 			local id = vertex.X .. "," .. vertex.Y
-			if not seen[id] then
-				seen[id] = true
-				local x, z = ShopGrid.VertexPosition(vertex)
-				local post = StructureBuilder.BuildPost()
-				post.CFrame = frame * CFrame.new(x, post.Size.Y / 2, z)
-				post.Parent = posts
+			local entry = heights[id]
+			if not entry then
+				heights[id] = { Vertex = vertex, Height = height }
+			elseif height > entry.Height then
+				entry.Height = height
 			end
 		end
+	end
+	for _, entry in heights do
+		local x, z = ShopGrid.VertexPosition(entry.Vertex)
+		local post = StructureBuilder.BuildPost(if entry.Height == full then nil else entry.Height)
+		post.CFrame = frame * CFrame.new(x, post.Size.Y / 2, z)
+		post.Parent = posts
 	end
 end
 
@@ -179,7 +202,7 @@ function BuildService:Render(player: Player, plot: Model)
 		spawnCell(plot, key, entry)
 	end
 	for key, entry in data.Walls do
-		if WALL_KINDS[entry.K] then
+		if BuildConfig.IsWall(entry.K) then
 			spawnWall(plot, key, entry)
 		end
 	end
@@ -212,9 +235,18 @@ local function buyLand(player: Player, data, plot: Model, key: any): (boolean, s
 	return true, "ซื้อที่ดินเพิ่ม 1 ช่อง (" .. formatMoney(price) .. ")"
 end
 
-local function placeWalls(player: Player, data, plot: Model, kind: any, rawKeys: any): (boolean, string)
-	if not (type(kind) == "string" and WALL_KINDS[kind]) then
+local function placeWalls(player: Player, data, plot: Model, kind: any, rawKeys: any, styleId: any, colorIndex: any): (boolean, string)
+	if not BuildConfig.IsWall(kind) then
 		return false, "ไม่รู้จักของชิ้นนี้"
+	end
+	local okLook, look = cleanLook("Wall", styleId, colorIndex)
+	if not okLook then
+		return false, "เลือกแบบไม่ถูกต้อง"
+	end
+	if look then
+		-- รั้ว/กระจกเปลี่ยนได้แค่สี พุ่มไม้เปลี่ยนไม่ได้ → ตัดส่วนที่ใช้ไม่ได้ทิ้ง ไม่คิดเงิน
+		local styleOk, colorOk = BuildConfig.ClampLook(kind, look.S, look.C)
+		look = { S = styleOk, C = colorOrNil(colorOk or 0) }
 	end
 	local keys = cleanKeys(rawKeys, BuildConfig.MaxWallBatch)
 	if not keys then
@@ -228,8 +260,15 @@ local function placeWalls(player: Player, data, plot: Model, kind: any, rawKeys:
 		local ok, reason = PlacementRules.ValidateEdge(plot, key, kind)
 		if ok then
 			table.insert(valid, key)
-			cost += BuildConfig.PriceOf(kind)
 			local old = data.Walls[key]
+			cost += BuildConfig.PriceOf(kind)
+			if look then
+				local oldS, oldC = nil, nil
+				if old then
+					oldS, oldC = BuildConfig.ClampLook(kind, old.S, old.C)
+				end
+				cost += BuildConfig.FinishCost("Wall", oldS, oldC, look.S, look.C)
+			end
 			if old and not old.Free then
 				refund += math.floor(BuildConfig.PriceOf(old.K) * REFUND_RATE)
 			end
@@ -246,7 +285,11 @@ local function placeWalls(player: Player, data, plot: Model, kind: any, rawKeys:
 	local entries = {}
 	for _, key in valid do
 		local old = data.Walls[key]
-		local entry = { K = kind, S = if old then old.S else BuildConfig.DefaultStyle.Wall, C = if old then old.C else nil }
+		local entry = { K = kind, S = BuildConfig.DefaultStyle.Wall, C = nil :: number? }
+		local from = look or old
+		if from then
+			entry.S, entry.C = from.S, from.C
+		end
 		entries[key] = entry
 		local preview = segmentModel(plot, key, entry)
 		if preview then
@@ -279,7 +322,7 @@ local function placeWalls(player: Player, data, plot: Model, kind: any, rawKeys:
 	local item = BuildConfig.Get(kind)
 	local message = ("สร้าง%s %d ช่อง (%s)"):format(item and item.DisplayName or kind, #valid, formatMoney(cost))
 	if #valid < #keys then
-		message ..= " · บางช่องวางไม่ได้: " .. tostring(firstReason)
+		message ..= "  บางช่องวางไม่ได้: " .. tostring(firstReason)
 	end
 	return true, message
 end
@@ -306,7 +349,12 @@ local function removeWall(player: Player, data, plot: Model, key: any): (boolean
 	return true, "ทุบแล้ว"
 end
 
-local function placeRoofs(player: Player, data, plot: Model, rawKeys: any): (boolean, string)
+local function placeRoofs(player: Player, data, plot: Model, rawKeys: any, styleId: any, colorIndex: any): (boolean, string)
+	local okLook, picked = cleanLook("Roof", styleId, colorIndex)
+	if not okLook then
+		return false, "เลือกแบบไม่ถูกต้อง"
+	end
+	local look = picked or { S = BuildConfig.DefaultStyle.Roof, C = nil :: number? }
 	local keys = cleanKeys(rawKeys, BuildConfig.MaxBatch)
 	if not keys then
 		return false, "ตำแหน่งไม่ถูกต้อง"
@@ -320,12 +368,12 @@ local function placeRoofs(player: Player, data, plot: Model, rawKeys: any): (boo
 	if #valid == 0 then
 		return false, "มุงได้เฉพาะช่องในที่ดินของร้านที่ยังไม่มีหลังคา"
 	end
-	local price = BuildConfig.PriceOf("Roof") * #valid
+	local price = (BuildConfig.PriceOf("Roof") + BuildConfig.FinishCost("Roof", nil, nil, look.S, look.C)) * #valid
 	if not DataService:TrySpend(player, price, "BuildRoof") then
 		return false, "เงินไม่พอ! ต้องใช้ " .. formatMoney(price)
 	end
 	for _, key in valid do
-		data.Roofs[key] = { S = BuildConfig.DefaultStyle.Roof }
+		data.Roofs[key] = { S = look.S, C = look.C }
 	end
 	rebuildRoofs(plot, data)
 	return true, ("มุงหลังคา %d ช่อง (%s)"):format(#valid, formatMoney(price))
@@ -365,32 +413,38 @@ local function paint(player: Player, data, plot: Model, target: any, styleId: an
 		return false, "ตำแหน่งไม่ถูกต้อง"
 	end
 	local styleKey = if target == "Floor" then "F" else "S"
-	local wanted = colorOrNil(colorIndex)
-	local changed = {}
+	local changed = {} -- { Key, Style, Color }
+	local price = 0
 	for _, key in keys do
 		local entry = data[field][key]
 		if entry then
-			local current = BuildConfig.ResolveStyle(target, entry[styleKey]).Id
-			if current ~= style.Id or colorOrNil(entry.C or 0) ~= wanted then
-				table.insert(changed, key)
+			local toStyle, toColor = style.Id, colorIndex
+			local fromStyle, fromColor = entry[styleKey], entry.C
+			if target == "Wall" then
+				toStyle, toColor = BuildConfig.ClampLook(entry.K, toStyle, toColor)
+				fromStyle, fromColor = BuildConfig.ClampLook(entry.K, fromStyle, fromColor)
+			end
+			local cost = BuildConfig.FinishCost(target, fromStyle, fromColor, toStyle, toColor)
+			if cost > 0 then
+				price += cost
+				table.insert(changed, { Key = key, Style = toStyle, Color = colorOrNil(toColor) })
 			end
 		end
 	end
 	if #changed == 0 then
-		return false, "ชิ้นที่เลือกเป็นแบบนี้อยู่แล้ว"
+		return false, "ชิ้นที่เลือกเป็นแบบนี้อยู่แล้ว หรือเปลี่ยนไม่ได้"
 	end
-	local price = style.Price * #changed
 	if not DataService:TrySpend(player, price, "Paint") then
 		return false, "เงินไม่พอ! ต้องใช้ " .. formatMoney(price)
 	end
-	for _, key in changed do
-		local entry = data[field][key]
-		entry[styleKey] = style.Id
-		entry.C = wanted
+	for _, change in changed do
+		local entry = data[field][change.Key]
+		entry[styleKey] = change.Style
+		entry.C = change.Color
 		if target == "Wall" then
-			spawnWall(plot, key, entry)
+			spawnWall(plot, change.Key, entry)
 		elseif target == "Floor" then
-			spawnCell(plot, key, entry)
+			spawnCell(plot, change.Key, entry)
 		end
 	end
 	if target == "Roof" then
@@ -414,11 +468,11 @@ local function handleAction(player: Player, action: any, a: any, b: any, c: any,
 	if action == "BuyLand" then
 		return buyLand(player, data, plot, a)
 	elseif action == "PlaceWalls" then
-		return placeWalls(player, data, plot, a, b)
+		return placeWalls(player, data, plot, a, b, c, d)
 	elseif action == "RemoveWall" then
 		return removeWall(player, data, plot, a)
 	elseif action == "PlaceRoofs" then
-		return placeRoofs(player, data, plot, a)
+		return placeRoofs(player, data, plot, a, b, c)
 	elseif action == "RemoveRoofs" then
 		return removeRoofs(player, data, plot, a)
 	elseif action == "Paint" then

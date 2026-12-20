@@ -74,6 +74,17 @@ local function hasType(data, typeId: string): boolean
 	return false
 end
 
+-- เคาน์เตอร์ที่วางอยู่ตอนนี้ (id, entry, def) ร้านมีได้อันเดียวไม่ว่ารุ่นไหน
+local function findCounter(data): (string?, any, any)
+	for id, entry in data.Furniture do
+		local def = Furniture.Get(entry.Type)
+		if def and def.Role == "Counter" then
+			return id, entry, def
+		end
+	end
+	return nil, nil, nil
+end
+
 -- เคาน์เตอร์ที่มีลูกค้ายืนต่อคิวอยู่ ห้ามย้าย/เก็บ (ลูกค้าจะยืนค้างที่เดิม)
 local function counterBusy(player: Player, def): boolean
 	return def.Role == "Counter" and NPCService:HasQueue(player)
@@ -124,9 +135,18 @@ local function place(player: Player, data, plot: Model, typeId: any, payload: an
 		return false, "ไม่รู้จักของชิ้นนี้"
 	end
 	if def.Unique and hasType(data, def.Id) then
-		return false, "ร้านมี" .. def.DisplayName .. "ได้แค่ 1 อัน"
+		return false, "ร้านมี" .. def.DisplayName .. "อยู่แล้ว"
 	end
-	if countFurniture(data) >= CONFIG.MaxFurniture then
+	-- ซื้อเคาน์เตอร์ใหม่ = เปลี่ยนแทนอันเดิม (คืนเงินอันเดิมให้ตามปกติ)
+	local oldId, oldEntry, oldDef, oldModel = nil, nil, nil, nil
+	if def.Role == "Counter" then
+		oldId, oldEntry, oldDef = findCounter(data)
+		oldModel = oldId and getFolder(plot):FindFirstChild(oldId)
+		if oldDef and counterBusy(player, oldDef) then
+			return false, "มีลูกค้ารอจ่ายเงินอยู่ คิดเงินให้เสร็จก่อนนะ"
+		end
+	end
+	if not oldId and countFurniture(data) >= CONFIG.MaxFurniture then
 		return false, ("วางของได้สูงสุด %d ชิ้น"):format(CONFIG.MaxFurniture)
 	end
 	local entry = PlacementRules.Sanitize(def, payload)
@@ -137,21 +157,33 @@ local function place(player: Player, data, plot: Model, typeId: any, payload: an
 	if not cframe then
 		return false, "ตำแหน่งไม่ถูกต้อง"
 	end
-	local ok, reason = PlacementRules.Validate(plot, def, entry, cframe, nil)
+	local ok, reason = PlacementRules.Validate(plot, def, entry, cframe, oldModel)
 	if not ok then
 		return false, reason or "วางตรงนี้ไม่ได้"
 	end
-	if not keepsPath(plot, def, cframe, nil) then
+	if not keepsPath(plot, def, cframe, oldModel) then
 		return false, PathCheck.BlockedMessage
 	end
 	-- ตรวจครบแล้วค่อยหักเงิน (ไม่มี yield ระหว่างนี้)
 	if not DataService:TrySpend(player, def.Price, "BuyFurniture") then
 		return false, "เงินไม่พอ! ต้องใช้ " .. formatMoney(def.Price)
 	end
+	local message = "วาง" .. def.DisplayName .. "แล้ว!"
+	if oldId then
+		data.Furniture[oldId] = nil
+		if oldModel then
+			oldModel:Destroy()
+		end
+		local refund = refundFor(oldDef, oldEntry)
+		if refund > 0 then
+			DataService:AddMoney(player, refund, "SellFurniture")
+			message ..= "  ได้ค่าอันเดิมคืน " .. formatMoney(refund)
+		end
+	end
 	local id = HttpService:GenerateGUID(false)
 	data.Furniture[id] = entry
 	spawnFurniture(player, plot, id, entry)
-	return true, "วาง" .. def.DisplayName .. "แล้ว!"
+	return true, message
 end
 
 local function move(player: Player, data, plot: Model, id: any, payload: any): (boolean, string)
@@ -226,7 +258,7 @@ local function remove(player: Player, data, plot: Model, id: any): (boolean, str
 		message ..= (" (เสื้อ %d ตัวกลับเข้าคลัง)"):format(returned)
 	end
 	if def.Role == "Counter" then
-		message ..= " · ไม่มีเคาน์เตอร์ ลูกค้าจะจ่ายเงินไม่ได้ ซื้อใหม่ได้ในหมวดเคาน์เตอร์"
+		message ..= "  ไม่มีเคาน์เตอร์ ลูกค้าจะจ่ายเงินไม่ได้ ซื้อใหม่ได้ในหมวดเคาน์เตอร์"
 	end
 	return true, message
 end

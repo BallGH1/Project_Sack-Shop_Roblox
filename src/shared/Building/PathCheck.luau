@@ -16,6 +16,7 @@ local MARGIN = 4 -- ขอบนอกแปลงที่นับเป็น
 local EXTENT = ShopGrid.Half + MARGIN
 local N = EXTENT * 2 -- ช่องต่อแถว
 local CLEARANCE = 1.5 -- ผ่านได้เฉพาะช่องกว้าง ≥ 4..5 studs (NPC AgentRadius 1.4 ต้องการ ≥ 4 วัดจาก PathfindingService จริง)
+local EPS = 0.01 -- เศษทศนิยมจากการแปลงพิกัด ไม่ให้ขอบที่ตรงเส้นกริดพอดีกินช่องข้าง ๆ (เคยทำให้ประตูกว้าง 5 ถูกนับว่าตัน)
 local GOAL_RADIUS = 1.6 -- ถึงจุดยืนจ่ายเงินในระยะนี้ถือว่าถึง
 local BAND_LOW = BuildConfig.FloorTop + 0.3 -- ของที่เตี้ยกว่านี้ (พรม เทปพื้น) เดินข้ามได้
 local BAND_HIGH = BuildConfig.FloorTop + 5 -- ความสูงตัว NPC
@@ -83,10 +84,10 @@ function PathCheck.Reachable(plot: Instance, opts: { Add: { Instance }?, Ignore:
 		if c.Y + ey < BAND_LOW or c.Y - ey > BAND_HIGH then
 			return
 		end
-		local x0 = math.max(0, math.floor(c.X - ex - CLEARANCE + EXTENT))
-		local x1 = math.min(N - 1, math.floor(c.X + ex + CLEARANCE + EXTENT))
-		local z0 = math.max(0, math.floor(c.Z - ez - CLEARANCE + EXTENT))
-		local z1 = math.min(N - 1, math.floor(c.Z + ez + CLEARANCE + EXTENT))
+		local x0 = math.max(0, math.floor(c.X - ex - CLEARANCE + EXTENT + EPS))
+		local x1 = math.min(N - 1, math.ceil(c.X + ex + CLEARANCE + EXTENT - EPS) - 1)
+		local z0 = math.max(0, math.floor(c.Z - ez - CLEARANCE + EXTENT + EPS))
+		local z1 = math.min(N - 1, math.ceil(c.Z + ez + CLEARANCE + EXTENT - EPS) - 1)
 		for ix = x0, x1 do
 			local row = ix * N
 			for iz = z0, z1 do

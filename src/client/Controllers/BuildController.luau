@@ -1,8 +1,10 @@
 -- BuildController: โหมดก่อสร้างในแผงตกแต่ง (หมวด "ก่อสร้าง")
 --   ซื้อที่ดิน : ช่องสีเขียว = ซื้อได้ (ติดกับที่ดินเดิม) คลิกเพื่อซื้อ
 --   ผนัง      : กดค้างที่จุดตัดกริด แล้วลากเป็นเส้นตรง ปล่อยเมาส์ = สร้าง
---   ประตู/ประตูใหญ่/หน้าต่าง : ชี้ขอบกริด คลิกเพื่อวาง (วางทับผนังเดิม = เปลี่ยนชนิด)
+--   ประตู/หน้าต่าง (ชนิดที่ไม่มี Drag) : ชี้ขอบกริด คลิกเพื่อวาง (วางทับผนังเดิม = เปลี่ยนชนิด)
 --   หลังคา    : กดค้างแล้วลากเป็นสี่เหลี่ยมคลุมช่อง · เริ่มลากบนหลังคาเดิม = รื้อ
+--   ผนัง/ประตู/หน้าต่าง/หลังคา เลือกวัสดุกับสีในแผงขวาก่อนวางได้ เงาจะเป็นหน้าตาจริง
+--               ประตู/หน้าต่าง มีโหมด "ตามผนังเดิม" (ค่าเริ่มต้น) = ใช้วัสดุของผนังที่วางทับ
 --   ทาสี      : เลือก ผนัง/พื้น/หลังคา + วัสดุ + สี ในแผงขวา แล้วคลิกหรือลากผ่านชิ้นที่จะทา
 --
 -- DecorController เป็นคนเรียก (เริ่ม/หยุด, ส่ง input, อัปเดตทุกเฟรม) ส่วน server ตัดสินซ้ำเสมอ (BuildService)
@@ -36,7 +38,6 @@ export type UI = {
 
 local OK_COLOR = Color3.fromRGB(80, 220, 110)
 local BAD_COLOR = Color3.fromRGB(235, 70, 60)
-local WALL_KINDS = { Wall = true, Door = true, BigDoor = true, Window = true }
 local ROOF_PREVIEW_FADE = 0.55 -- หลังคาจาง ๆ ตอนใช้เครื่องมือหลังคา/ทาสีหลังคา
 
 local item: BuildConfig.BuildItem? = nil
@@ -69,6 +70,10 @@ local roofSignature = ""
 local paintTarget = "Wall"
 local paintStyle: { [string]: string } = { Wall = BuildConfig.DefaultStyle.Wall, Floor = BuildConfig.DefaultStyle.Floor, Roof = BuildConfig.DefaultStyle.Roof }
 local paintColor: { [string]: number } = { Wall = 0, Floor = 0, Roof = 0 }
+-- วัสดุ/สีที่เลือกไว้ก่อนวาง (แยกจากที่เลือกในเครื่องมือทาสี)
+local placeStyle: { [string]: string } = { Wall = BuildConfig.DefaultStyle.Wall, Roof = BuildConfig.DefaultStyle.Roof }
+local placeColor: { [string]: number } = { Wall = 0, Roof = 0 }
+local matchWall = true -- ประตู/หน้าต่าง: ใช้วัสดุตามผนังเดิม
 local painting = false
 local paintKeys: { string } = {}
 local paintSet: { [string]: SelectionBox } = {}
@@ -141,30 +146,56 @@ local function setHint(text: string, ok: boolean)
 	end
 end
 
-local function tint(model: Instance, color: Color3)
-	for _, d in model:GetDescendants() do
-		if d:IsA("BasePart") and d.Name ~= "DoorClear" then
-			d.Color = color
-		end
-	end
-end
-
-local function makeGhost(kind: string): Model
-	local model = StructureBuilder.BuildSegment(kind)
+-- เงาหน้าตาจริง (วัสดุ+สีที่เลือก) ขอบเขียว = วางได้ / ทาแดงทั้งชิ้น = วางไม่ได้
+local function ghostify(model: Instance)
 	for _, d in model:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.CanCollide = false
 			d.CanQuery = false
 			d.CanTouch = false
 			d.CastShadow = false
-			d.Material = Enum.Material.SmoothPlastic
-			d.MaterialVariant = ""
 			if d.Name ~= "DoorClear" then
-				d.Transparency = 0.45
+				d.Transparency = math.max(d.Transparency, 0.2)
 			end
 		end
 	end
+end
+
+local function outline(model: Instance, color: Color3): SelectionBox
+	local box = Instance.new("SelectionBox")
+	box.Adornee = model :: any
+	box.Color3 = color
+	box.LineThickness = 0.07
+	box.SurfaceTransparency = 1
+	box.Parent = model
+	return box
+end
+
+local function makeGhost(kind: string, styleId: string?, colorIndex: number?): Model
+	local model = StructureBuilder.BuildSegment(kind, styleId, colorIndex)
+	ghostify(model)
+	for _, d in model:GetDescendants() do
+		if d:IsA("BasePart") then
+			d:SetAttribute("RealColor", d.Color) -- ไว้คืนสีจริงหลังทาแดง
+		end
+	end
+	outline(model, OK_COLOR).Name = "Mark"
 	return model
+end
+
+local function markGhost(ghost: Instance, ok: boolean)
+	if ghost:GetAttribute("Ok") == ok then
+		return
+	end
+	ghost:SetAttribute("Ok", ok)
+	for _, d in ghost:GetDescendants() do
+		if d:IsA("SelectionBox") then
+			d.Color3 = if ok then OK_COLOR else BAD_COLOR
+		elseif d:IsA("BasePart") and d.Name ~= "DoorClear" then
+			local real = d:GetAttribute("RealColor")
+			d.Color = if ok and typeof(real) == "Color3" then real else BAD_COLOR
+		end
+	end
 end
 
 local function clearChildren(name: string)
@@ -249,11 +280,11 @@ local function updateLand(target: Model)
 	end
 	local price = BuildConfig.LandPrice(ShopGrid.CountOwned(target))
 	if not key then
-		setHint(("ชี้ช่องสีเขียวที่ติดกับร้าน · ช่องละ %s"):format(Theme.FormatMoney(price)), next(landTiles) ~= nil)
+		setHint(("ชี้ช่องสีเขียวที่ติดกับร้าน  ช่องละ %s"):format(Theme.FormatMoney(price)), next(landTiles) ~= nil)
 	elseif money() < price then
 		setHint("เงินไม่พอ (" .. Theme.FormatMoney(price) .. ")", false)
 	else
-		setHint("ซื้อช่องนี้ · " .. Theme.FormatMoney(price), true)
+		setHint("ซื้อช่องนี้  " .. Theme.FormatMoney(price), true)
 	end
 end
 
@@ -298,8 +329,29 @@ local function checkWallPath(target: Model, kind: string, keys: { string }): boo
 	return ok
 end
 
+-- ลากเป็นแนวยาวได้ไหม (ผนัง/รั้ว) ไม่ได้ = คลิกวางทีละช่อง (ประตู/หน้าต่าง)
+local function isDrag(kind: string): boolean
+	local info = BuildConfig.Get(kind)
+	return info ~= nil and info.Drag == true
+end
+
+-- วัสดุ/สีของผนังช่องนี้ถ้าวางตอนนี้ (styleId, colorIndex) + ค่าวัสดุที่ต้องจ่ายเพิ่ม
+local function wallLook(target: Model, kind: string, key: string): (string?, number?, number)
+	local existing = ShopGrid.GetWall(target, key)
+	local oldStyle = existing and existing:GetAttribute("Style")
+	local oldColor = existing and existing:GetAttribute("Color")
+	if existing then
+		oldStyle, oldColor = BuildConfig.ClampLook(kind, oldStyle, oldColor)
+	end
+	if not isDrag(kind) and matchWall then
+		return oldStyle, oldColor, 0
+	end
+	local styleId, colorIndex = BuildConfig.ClampLook(kind, placeStyle.Wall, placeColor.Wall)
+	return styleId, colorIndex, BuildConfig.FinishCost("Wall", oldStyle, oldColor, styleId, colorIndex)
+end
+
 local function setGhosts(target: Model, kind: string, keys: { string })
-	local signature = table.concat(keys, "|")
+	local signature = ("%s/%d/%s#%s"):format(placeStyle.Wall, placeColor.Wall, tostring(matchWall), table.concat(keys, "|"))
 	local frame = ShopGrid.GetFrame(target)
 	if not frame then
 		return
@@ -312,7 +364,8 @@ local function setGhosts(target: Model, kind: string, keys: { string })
 		for _, key in keys do
 			local edge = ShopGrid.EdgeCFrame(key)
 			if edge then
-				local ghost = makeGhost(kind)
+				local styleId, colorIndex = wallLook(target, kind, key)
+				local ghost = makeGhost(kind, styleId, colorIndex)
 				ghost.Name = key
 				ghost:PivotTo(frame * edge * CFrame.new(0, 0.02, 0))
 				ghost.Parent = folder
@@ -342,19 +395,22 @@ local function setGhosts(target: Model, kind: string, keys: { string })
 		end
 		local ghost = folder:FindFirstChild(key)
 		if ghost then
-			tint(ghost, if ok then OK_COLOR else BAD_COLOR)
+			markGhost(ghost, ok)
 		end
 	end
 end
 
-local function validCount(): number
-	local count = 0
+-- จำนวนช่องที่วางได้ + ราคารวม (ค่าผนัง + ค่าวัสดุ/สีที่เลือก)
+local function validCost(target: Model, kind: string): (number, number)
+	local count, cost = 0, 0
 	for _, key in ghostKeys do
 		if ghostValid[key] then
+			local _, _, finish = wallLook(target, kind, key)
 			count += 1
+			cost += BuildConfig.PriceOf(kind) + finish
 		end
 	end
-	return count
+	return count, cost
 end
 
 local function showMarker(target: Model, vertex: Vector2?)
@@ -400,8 +456,10 @@ end
 
 local function updateWall(target: Model, kind: string)
 	local point = mouseOnFloor(target)
-	local price = BuildConfig.PriceOf(kind)
-	if kind == "Wall" then
+	local styleId, colorIndex = BuildConfig.ClampLook(kind, placeStyle.Wall, placeColor.Wall)
+	local price = BuildConfig.PriceOf(kind) + BuildConfig.FinishCost("Wall", nil, nil, styleId, colorIndex)
+	local name = (BuildConfig.Get(kind) :: any).DisplayName
+	if isDrag(kind) then
 		if not point then
 			showMarker(target, nil)
 			setGhosts(target, kind, {})
@@ -412,7 +470,7 @@ local function updateWall(target: Model, kind: string)
 		if not start then
 			showMarker(target, ShopGrid.NearestVertex(point.X, point.Z))
 			setGhosts(target, kind, {})
-			setHint(("กดค้างที่จุดตัดกริดแล้วลากเพื่อสร้างผนัง · ช่องละ %s"):format(Theme.FormatMoney(price)), true)
+			setHint(("กดค้างที่จุดตัดกริดแล้วลากเพื่อสร้าง%s  ช่องละ %s"):format(name, Theme.FormatMoney(price)), true)
 			return
 		end
 		local finish = dragEnd(start, point)
@@ -428,18 +486,17 @@ local function updateWall(target: Model, kind: string)
 		end
 	end
 
-	local count = validCount()
-	local cost = count * price
+	local count, cost = validCost(target, kind)
 	if #ghostKeys == 0 then
-		setHint("ลากต่อเพื่อสร้างผนัง", true)
+		setHint("ลากต่อเพื่อสร้าง" .. name, true)
 	elseif count == 0 then
 		setHint("วางไม่ได้: " .. (ghostReason or "ตำแหน่งนี้"), false)
 	elseif money() < cost then
 		setHint("เงินไม่พอ (" .. Theme.FormatMoney(cost) .. ")", false)
 	elseif count < #ghostKeys then
-		setHint(("วางได้ %d/%d ช่อง · %s · %s"):format(count, #ghostKeys, Theme.FormatMoney(cost), ghostReason or ""), true)
+		setHint(("วางได้ %d จาก %d ช่อง  รวม %s  %s"):format(count, #ghostKeys, Theme.FormatMoney(cost), ghostReason or ""), true)
 	else
-		setHint(("วางได้ %d ช่อง · %s"):format(count, Theme.FormatMoney(cost)), true)
+		setHint(("วางได้ %d ช่อง  รวม %s"):format(count, Theme.FormatMoney(cost)), true)
 	end
 end
 
@@ -457,7 +514,12 @@ local function commitWalls(kind: string)
 		return
 	end
 	busy = true
-	local ok, message = invoke("PlaceWalls", kind, keys)
+	local ok, message
+	if not isDrag(kind) and matchWall then
+		ok, message = invoke("PlaceWalls", kind, keys) -- ไม่ส่งแบบ = ตามผนังเดิม
+	else
+		ok, message = invoke("PlaceWalls", kind, keys, placeStyle.Wall, placeColor.Wall)
+	end
 	busy = false
 	NotificationController:Show(message, if ok then "success" else "error")
 	ghostSignature = "" -- วาดเงาใหม่หลังของจริงขึ้น
@@ -505,7 +567,7 @@ local function setRoofGhosts(target: Model, cells: { Vector2 }, removing: boolea
 			table.insert(parts, { c = c, ok = ok })
 		end
 	end
-	local signature = (if removing then "-" else "+") .. table.concat(keys, "|") .. "#" .. #parts
+	local signature = (if removing then "-" else "+" .. placeStyle.Roof .. placeColor.Roof .. ":") .. table.concat(keys, "|") .. "#" .. #parts
 	roofKeys = keys
 	if signature == roofSignature then
 		return
@@ -513,17 +575,32 @@ local function setRoofGhosts(target: Model, cells: { Vector2 }, removing: boolea
 	roofSignature = signature
 	clearChildren("Roof")
 	local folder = subFolder("Roof")
+	-- ช่องที่มุงได้ = หลังคาหน้าตาจริง รวมเป็นชุดเดียวให้มีขอบเขียวรอบนอก
+	local good = Instance.new("Model")
+	good.Name = "Good"
 	for _, entry in parts do
-		local color = if not entry.ok then BAD_COLOR elseif removing then BAD_COLOR else OK_COLOR
-		local t = tile(frame, entry.c.X, entry.c.Y, BuildConfig.RoofBottom, color, if removing then 0.35 else 0.5, BuildConfig.RoofThickness + 0.1)
-		t.Material = Enum.Material.SmoothPlastic
-		t.Parent = folder
+		if entry.ok and not removing then
+			local x, z = ShopGrid.CellCenter(entry.c.X, entry.c.Y)
+			local roof = StructureBuilder.BuildRoof(placeStyle.Roof, placeColor.Roof, {})
+			roof:PivotTo(frame * CFrame.new(x, 0, z))
+			roof.Parent = good
+		else
+			local t = tile(frame, entry.c.X, entry.c.Y, BuildConfig.RoofBottom, BAD_COLOR, if removing then 0.35 else 0.5, BuildConfig.RoofThickness + 0.1)
+			t.Material = Enum.Material.SmoothPlastic
+			t.Parent = folder
+		end
 	end
+	ghostify(good)
+	if #good:GetChildren() > 0 then
+		outline(good, OK_COLOR)
+	end
+	good.Parent = folder
 end
 
 local function updateRoof(target: Model)
-	local price = BuildConfig.PriceOf("Roof")
-	local refund = math.floor(price * 0.5)
+	local base = BuildConfig.PriceOf("Roof")
+	local price = base + BuildConfig.FinishCost("Roof", nil, nil, placeStyle.Roof, placeColor.Roof)
+	local refund = math.floor(base * 0.5)
 	local cx, cz = cellUnderMouse(target, BuildConfig.RoofTop)
 	if not roofStart then
 		if not (cx and cz) then
@@ -535,9 +612,9 @@ local function updateRoof(target: Model)
 		local removing = hasRoof(target, key)
 		setRoofGhosts(target, { Vector2.new(cx :: number, cz :: number) }, removing)
 		if removing then
-			setHint(("กดค้างแล้วลาก = รื้อหลังคา · คืนช่องละ %s"):format(Theme.FormatMoney(refund)), true)
+			setHint(("กดค้างแล้วลากเพื่อรื้อหลังคา  คืนช่องละ %s"):format(Theme.FormatMoney(refund)), true)
 		elseif ShopGrid.Owns(target, cx :: number, cz :: number) then
-			setHint(("กดค้างแล้วลากเป็นสี่เหลี่ยมเพื่อมุงหลังคา · ช่องละ %s"):format(Theme.FormatMoney(price)), true)
+			setHint(("กดค้างแล้วลากเป็นสี่เหลี่ยมเพื่อมุงหลังคา  ช่องละ %s"):format(Theme.FormatMoney(price)), true)
 		else
 			setHint("มุงได้เฉพาะช่องในที่ดินของร้าน", false)
 		end
@@ -561,11 +638,11 @@ local function updateRoof(target: Model)
 	if count == 0 then
 		setHint(if roofRemoving then "ไม่มีหลังคาให้รื้อในกรอบนี้" else "ไม่มีช่องที่มุงได้ในกรอบนี้", false)
 	elseif roofRemoving then
-		setHint(("รื้อหลังคา %d ช่อง · ได้คืน %s"):format(count, Theme.FormatMoney(refund * count)), true)
+		setHint(("รื้อหลังคา %d ช่อง  ได้คืน %s"):format(count, Theme.FormatMoney(refund * count)), true)
 	elseif money() < price * count then
 		setHint("เงินไม่พอ (" .. Theme.FormatMoney(price * count) .. ")", false)
 	else
-		setHint(("มุงหลังคา %d ช่อง · %s"):format(count, Theme.FormatMoney(price * count)), true)
+		setHint(("มุงหลังคา %d ช่อง  รวม %s"):format(count, Theme.FormatMoney(price * count)), true)
 	end
 end
 
@@ -578,7 +655,12 @@ local function commitRoof()
 		return
 	end
 	busy = true
-	local ok, message = invoke(if removing then "RemoveRoofs" else "PlaceRoofs", keys)
+	local ok, message
+	if removing then
+		ok, message = invoke("RemoveRoofs", keys)
+	else
+		ok, message = invoke("PlaceRoofs", keys, placeStyle.Roof, placeColor.Roof)
+	end
 	busy = false
 	NotificationController:Show(message, if ok then "success" else "error")
 end
@@ -635,9 +717,19 @@ local function pieceUnderMouse(target: Model): (string?, Instance?)
 	return key, inst
 end
 
--- ชิ้นนี้เป็นแบบ+สีที่เลือกอยู่แล้วไหม (ทาซ้ำไม่คิดเงิน)
-local function alreadyPainted(inst: Instance): boolean
-	return inst:GetAttribute("Style") == currentStyle().Id and (inst:GetAttribute("Color") or 0) == paintColor[paintTarget]
+-- ค่าทาชิ้นนี้ให้เป็นวัสดุ+สีที่เลือก (0 = เป็นแบบนี้อยู่แล้ว หรือชนิดนี้เปลี่ยนไม่ได้)
+local function paintCost(inst: Instance): number
+	local toStyle, toColor = currentStyle().Id, paintColor[paintTarget]
+	if paintTarget == "Wall" then
+		toStyle, toColor = BuildConfig.ClampLook(inst:GetAttribute("Kind"), toStyle, toColor)
+	end
+	return BuildConfig.FinishCost(paintTarget, inst:GetAttribute("Style"), inst:GetAttribute("Color"), toStyle, toColor)
+end
+
+-- ชื่อวัสดุ + สีที่เลือก เช่น "อิฐ สีฟ้าอ่อน"
+local function lookName(style: BuildConfig.Style, colorIndex: number): string
+	local info = BuildConfig.PaletteInfo[colorIndex]
+	return if info then style.Name .. " สี" .. info.Name else style.Name
 end
 
 local function makeBox(inst: Instance?, color: Color3, thickness: number): SelectionBox
@@ -663,17 +755,20 @@ local function paintColorPreview(): Color3
 	return BuildConfig.ResolveColor(currentStyle(), paintColor[paintTarget])
 end
 
-local function chargeable(target: Model): number
-	local count = 0
+-- จำนวนชิ้นที่จะเปลี่ยนจริง + ราคารวม
+local function chargeable(target: Model): (number, number)
+	local count, cost = 0, 0
 	local folderName = if paintTarget == "Wall" then "Walls" elseif paintTarget == "Floor" then "Cells" else "Roofs"
 	local folder = target:FindFirstChild(folderName)
 	for _, key in paintKeys do
 		local inst = folder and folder:FindFirstChild(key)
-		if inst and not alreadyPainted(inst) then
+		local price = if inst then paintCost(inst) else 0
+		if price > 0 then
 			count += 1
+			cost += price
 		end
 	end
-	return count
+	return count, cost
 end
 
 local function updatePaint(target: Model)
@@ -690,20 +785,23 @@ local function updatePaint(target: Model)
 	end
 	local targetName = if paintTarget == "Wall" then "ผนัง" elseif paintTarget == "Floor" then "พื้น" else "หลังคา"
 	if painting then
-		local count = chargeable(target)
-		local cost = count * style.Price
+		local count, cost = chargeable(target)
 		if count == 0 then
 			setHint("ลากผ่าน" .. targetName .. "ที่จะทา (ชิ้นที่เป็นแบบนี้แล้วไม่คิดเงิน)", #paintKeys > 0)
 		elseif money() < cost then
 			setHint("เงินไม่พอ (" .. Theme.FormatMoney(cost) .. ")", false)
 		else
-			setHint(("ทา%s %d ชิ้น · %s"):format(targetName, count, Theme.FormatMoney(cost)), true)
+			setHint(("ทา%s %d ชิ้น  รวม %s"):format(targetName, count, Theme.FormatMoney(cost)), true)
 		end
 	elseif inst then
-		if alreadyPainted(inst) then
-			setHint(targetName .. "นี้เป็น" .. style.Name .. "สีนี้อยู่แล้ว", false)
+		local price = paintCost(inst)
+		local kindInfo = BuildConfig.Get(inst:GetAttribute("Kind"))
+		if kindInfo and kindInfo.Finish == "None" then
+			setHint(kindInfo.DisplayName .. "ทาสีไม่ได้", false)
+		elseif price == 0 then
+			setHint(targetName .. "นี้เป็นแบบนี้อยู่แล้ว", false)
 		else
-			setHint(("คลิกหรือลากเพื่อทา%s · %s · ชิ้นละ %s"):format(targetName, style.Name, Theme.FormatMoney(style.Price)), money() >= style.Price)
+			setHint(("คลิกหรือลากเพื่อทาเป็น%s  ชิ้นนี้ %s"):format(lookName(style, paintColor[paintTarget]), Theme.FormatMoney(price)), money() >= price)
 		end
 	else
 		local where = if paintTarget == "Roof" then "หลังคาของร้าน (มุงหลังคาก่อน)" else targetName .. "ในร้านของคุณ"
@@ -729,7 +827,43 @@ local function commitPaint(target: Model)
 	NotificationController:Show(message, if ok then "success" else "error")
 end
 
--- แผงเลือก ผนัง/พื้น/หลังคา + วัสดุ + สี (ด้านขวาของจอ แทนที่แผงตกแต่งระหว่างทาสี)
+-- แผงวัสดุ + สี ด้านขวาของจอ ใช้ร่วมกัน 2 งาน:
+--   ทาสี      : มีแท็บ ผนัง / พื้น / หลังคา
+--   ก่อนวางของ : ผนังกับหลังคาไม่มีแท็บ, ประตูกับหน้าต่างมีแท็บ ตามผนังเดิม / เลือกเอง
+local function pickTarget(): string
+	if item and item.Kind == "Roof" then
+		return "Roof"
+	elseif item and item.IsWall then
+		return "Wall"
+	end
+	return paintTarget
+end
+
+local function pickTables(): ({ [string]: string }, { [string]: number })
+	if item and item.Kind ~= "Paint" then
+		return placeStyle, placeColor
+	end
+	return paintStyle, paintColor
+end
+
+-- ประตู/หน้าต่างกำลังใช้วัสดุตามผนังเดิม (ยังไม่ได้เลือกเอง)
+local function isMatching(): boolean
+	return matchWall and item ~= nil and item.IsWall == true and not item.Drag
+end
+
+-- สีแผงทาสี ให้เข้าชุดกับโหมดแต่งร้าน (ครีม / คราฟต์)
+local PAINT_UI = {
+	Cream = Color3.fromRGB(251, 245, 235),
+	CreamTop = Color3.fromRGB(255, 251, 244),
+	CreamBottom = Color3.fromRGB(243, 231, 211),
+	Kraft = Color3.fromRGB(226, 209, 186),
+	Text = Color3.fromRGB(59, 40, 30),
+	Text2 = Color3.fromRGB(125, 101, 84),
+	Border = Color3.fromRGB(194, 167, 138),
+	Edge = Color3.fromRGB(78, 52, 36),
+	Green = Color3.fromRGB(78, 154, 101),
+}
+
 local function buildPaintPanel()
 	local gui = Instance.new("ScreenGui")
 	gui.Name = "PaintGui"
@@ -744,23 +878,26 @@ local function buildPaintPanel()
 	panel.AnchorPoint = Vector2.new(1, 0.5)
 	panel.Position = UDim2.new(1, -16, 0.5, 0)
 	panel.Size = UDim2.fromOffset(340, 470)
-	panel.BackgroundColor3 = Theme.Colors.Panel
+	panel.BackgroundColor3 = Color3.new(1, 1, 1) -- gradient คูณสี พื้นต้องขาว
+	panel.Active = true -- คลิกพื้นที่ว่างบนแผง ไม่ทะลุไปวางของข้างหลัง
 	panel.Parent = gui
 	paintPanel = panel
 	Theme.Corner(panel, 18)
-	Theme.Stroke(panel, Theme.Colors.Stroke, 3)
+	Theme.Stroke(panel, PAINT_UI.Border, 2)
+	Theme.Gradient(panel, PAINT_UI.CreamTop, PAINT_UI.CreamBottom)
 	Theme.AutoScale(panel, function(v)
 		-- ย่อแบบเดียวกับแผงตกแต่ง: พอดีความสูงจอ ไม่เล็กเกินอ่าน
-		return math.clamp(math.min(1, v.Y * 0.85 / 470), 0.5, 1)
+		return math.clamp(v.Y * 0.7 / 470, 0.5, 1.25)
 	end)
 
-	Theme.Text(panel, {
+	local title = Theme.Text(panel, {
 		Position = UDim2.fromOffset(16, 12),
 		Size = UDim2.new(1, -32, 0, 28),
 		Font = Theme.Fonts.Title,
 		TextSize = 22,
-		TextColor3 = Theme.Colors.Accent,
-		Text = "🎨 ทาสี / เปลี่ยนวัสดุ",
+		Font = Enum.Font.GothamBlack,
+		TextColor3 = PAINT_UI.Text,
+		Text = "ทาสี / เปลี่ยนวัสดุ",
 	})
 
 	-- เลือกว่าจะทาอะไร
@@ -773,10 +910,46 @@ local function buildPaintPanel()
 	tabLayout.FillDirection = Enum.FillDirection.Horizontal
 	tabLayout.Padding = UDim.new(0, 8)
 	tabLayout.Parent = tabs
+	local modeRow = tabs:Clone() -- แท็บของประตู/หน้าต่าง
+	modeRow.Parent = panel
+	local modeButtons: { [string]: TextButton } = {}
+	for index, mode in { { Id = "Match", Name = "ตามผนังเดิม" }, { Id = "Pick", Name = "เลือกเอง" } } do
+		local b = Instance.new("TextButton")
+		b.Name = mode.Id
+		b.LayoutOrder = index
+		b.AutoButtonColor = false
+		b.Size = UDim2.fromOffset(150, 40)
+		b.Font = Enum.Font.GothamBlack
+		b.TextSize = 17
+		b.Text = mode.Name
+		b.Parent = modeRow
+		Theme.Corner(b, 12)
+		Theme.Stroke(b, PAINT_UI.Edge, 2)
+		Theme.AttachHover(b)
+		modeButtons[mode.Id] = b
+		b.Activated:Connect(function()
+			matchWall = mode.Id == "Match"
+			refreshPaintPanel()
+		end)
+	end
+	-- ส่วนวัสดุ+สี เลื่อนขึ้นได้ตอนไม่มีแท็บ
+	local lower = Instance.new("Frame")
+	lower.Name = "Lower"
+	lower.BackgroundTransparency = 1
+	lower.Size = UDim2.new(1, 0, 0, 396)
+	lower.Parent = panel
 	local tabButtons: { [string]: TextButton } = {}
 	for _, t in TARGETS do
-		local b = Theme.Button(tabs, t.Name, "secondary", UDim2.fromOffset(96, 40))
+		local b = Instance.new("TextButton")
+		b.AutoButtonColor = false
+		b.Size = UDim2.fromOffset(96, 40)
+		b.Font = Enum.Font.GothamBlack
 		b.TextSize = 17
+		b.Text = t.Name
+		b.Parent = tabs
+		Theme.Corner(b, 12)
+		Theme.Stroke(b, PAINT_UI.Edge, 2)
+		Theme.AttachHover(b)
 		tabButtons[t.Id] = b
 		b.Activated:Connect(function()
 			paintTarget = t.Id
@@ -786,51 +959,71 @@ local function buildPaintPanel()
 		end)
 	end
 
-	Theme.Text(panel, {
-		Position = UDim2.fromOffset(16, 98),
+	local styleTitle = Theme.Text(lower, {
+		Position = UDim2.fromOffset(16, 0),
 		Size = UDim2.new(1, -32, 0, 20),
 		TextSize = 15,
-		Font = Theme.Fonts.Body,
-		TextColor3 = Theme.Colors.Muted,
-		Text = "วัสดุ (ราคาต่อชิ้น)",
+		Font = Theme.Fonts.Bold,
+		TextColor3 = PAINT_UI.Text2,
+		Text = "วัสดุ",
 	})
-	local styleGrid = Instance.new("Frame")
-	styleGrid.Position = UDim2.fromOffset(16, 122)
-	styleGrid.Size = UDim2.new(1, -32, 0, 150)
+	-- วัสดุมีเยอะ เลื่อนขึ้นลงได้ (เห็นทีละ 4 แถวครึ่ง ให้รู้ว่ายังมีต่อ)
+	local styleGrid = Instance.new("ScrollingFrame")
+	styleGrid.Name = "Styles"
+	styleGrid.Position = UDim2.fromOffset(12, 24)
+	styleGrid.Size = UDim2.new(1, -18, 0, 176)
 	styleGrid.BackgroundTransparency = 1
-	styleGrid.Parent = panel
+	styleGrid.BorderSizePixel = 0
+	styleGrid.ScrollingDirection = Enum.ScrollingDirection.Y
+	styleGrid.AutomaticCanvasSize = Enum.AutomaticSize.Y
+	styleGrid.CanvasSize = UDim2.new()
+	styleGrid.ScrollBarThickness = 6
+	styleGrid.ScrollBarImageColor3 = PAINT_UI.Border
+	styleGrid.Parent = lower
+	local gridPad = Instance.new("UIPadding")
+	gridPad.PaddingTop = UDim.new(0, 4)
+	gridPad.PaddingBottom = UDim.new(0, 4)
+	gridPad.PaddingLeft = UDim.new(0, 4)
+	gridPad.PaddingRight = UDim.new(0, 8)
+	gridPad.Parent = styleGrid
 	local grid = Instance.new("UIGridLayout")
-	grid.CellSize = UDim2.fromOffset(148, 44)
-	grid.CellPadding = UDim2.fromOffset(12, 8)
+	grid.CellSize = UDim2.fromOffset(148, 36)
+	grid.CellPadding = UDim2.fromOffset(8, 6)
 	grid.SortOrder = Enum.SortOrder.LayoutOrder
 	grid.Parent = styleGrid
 
-	Theme.Text(panel, {
-		Position = UDim2.fromOffset(16, 282),
+	local colorBox = Instance.new("Frame") -- สี + คำอธิบาย (เลื่อนขึ้นตอนชิ้นที่เปลี่ยนวัสดุไม่ได้)
+	colorBox.Name = "Colors"
+	colorBox.BackgroundTransparency = 1
+	colorBox.Size = UDim2.new(1, 0, 0, 190)
+	colorBox.Parent = lower
+	local colorTitle = Theme.Text(colorBox, {
+		Position = UDim2.fromOffset(16, 0),
 		Size = UDim2.new(1, -32, 0, 20),
 		TextSize = 15,
-		Font = Theme.Fonts.Body,
-		TextColor3 = Theme.Colors.Muted,
+		Font = Theme.Fonts.Bold,
+		TextColor3 = PAINT_UI.Text2,
 		Text = "สี",
 	})
 	local swatches = Instance.new("Frame")
-	swatches.Position = UDim2.fromOffset(16, 306)
-	swatches.Size = UDim2.new(1, -32, 0, 100)
+	swatches.Name = "Swatches"
+	swatches.Position = UDim2.fromOffset(16, 24)
+	swatches.Size = UDim2.new(1, -32, 0, 118)
 	swatches.BackgroundTransparency = 1
-	swatches.Parent = panel
+	swatches.Parent = colorBox
 	local swatchGrid = Instance.new("UIGridLayout")
-	swatchGrid.CellSize = UDim2.fromOffset(38, 38)
-	swatchGrid.CellPadding = UDim2.fromOffset(6, 8)
+	swatchGrid.CellSize = UDim2.fromOffset(33, 33)
+	swatchGrid.CellPadding = UDim2.fromOffset(6, 6)
 	swatchGrid.SortOrder = Enum.SortOrder.LayoutOrder
 	swatchGrid.Parent = swatches
 
-	local info = Theme.Text(panel, {
-		Position = UDim2.fromOffset(16, 414),
+	local info = Theme.Text(colorBox, {
+		Position = UDim2.fromOffset(16, 144),
 		Size = UDim2.new(1, -32, 0, 44),
 		TextWrapped = true,
 		TextSize = 14,
 		Font = Theme.Fonts.Body,
-		TextColor3 = Theme.Colors.Muted,
+		TextColor3 = PAINT_UI.Text2,
 		Text = "",
 	})
 
@@ -839,61 +1032,129 @@ local function buildPaintPanel()
 		local b = Instance.new("TextButton")
 		b.LayoutOrder = index
 		b.AutoButtonColor = false
+		b.Name = "Color" .. index
 		b.Text = if index == 0 then "เดิม" else ""
 		b.Font = Theme.Fonts.Bold
-		b.TextSize = 13
+		b.TextSize = 12
 		b.TextColor3 = Color3.new(1, 1, 1)
 		b.TextStrokeTransparency = 0.3
 		b.BackgroundColor3 = if index == 0 then Theme.Colors.PanelLighter else BuildConfig.Palette[index]
 		b.Parent = swatches
-		Theme.Corner(b, 19)
-		Theme.Stroke(b, Theme.Colors.Stroke, 2)
+		Theme.Corner(b, 17)
+		Theme.Stroke(b, PAINT_UI.Border, 2)
 		swatchButtons[index] = b
+		-- ชี้ที่สี = บอกชื่อกับราคาบนหัวข้อ
+		b.MouseEnter:Connect(function()
+			local paletteInfo = BuildConfig.PaletteInfo[index]
+			colorTitle.Text = if paletteInfo then ("สี%s  +%s"):format(paletteInfo.Name, Theme.FormatMoney(paletteInfo.Price)) else "สีเดิมของวัสดุ"
+		end)
+		b.MouseLeave:Connect(function()
+			refreshPaintPanel()
+		end)
 		b.Activated:Connect(function()
-			paintColor[paintTarget] = index
+			local _, colors = pickTables()
+			colors[pickTarget()] = index
+			matchWall = matchWall and not isMatching() -- เลือกสีเอง = เลิกตามผนังเดิม
 			refreshPaintPanel()
 		end)
 	end
 
 	refreshPaintPanel = function()
-		for id, b in tabButtons do
-			Theme.SetButtonVariant(b, if id == paintTarget then "primary" else "secondary")
+		local isPaint = item == nil or item.Kind == "Paint"
+		local target = pickTarget()
+		local styles, colors = pickTables()
+		local matching = isMatching()
+		local picked = BuildConfig.ResolveStyle(target, styles[target])
+		local hasModes = not isPaint and item ~= nil and item.IsWall == true and not item.Drag
+		local finish = if isPaint or not item then "Full" else item.Finish or "Full"
+		local colorIndex = colors[target]
+		local colorInfo = BuildConfig.PaletteInfo[colorIndex]
+		local colorPrice = if colorInfo then colorInfo.Price else 0
+
+		title.Text = if isPaint then "ทาสี / เปลี่ยนวัสดุ" elseif finish == "Color" then "เลือกสีก่อนวาง" else "เลือกวัสดุกับสีก่อนวาง"
+		tabs.Visible = isPaint
+		modeRow.Visible = hasModes
+		local top = if isPaint or hasModes then 98 else 48
+		lower.Position = UDim2.fromOffset(0, top)
+		local materialHeight = if finish == "Color" then 0 else 206
+		styleTitle.Visible = finish == "Full"
+		styleGrid.Visible = finish == "Full"
+		colorBox.Position = UDim2.fromOffset(0, materialHeight)
+		panel.Size = UDim2.fromOffset(340, top + materialHeight + 190)
+		colorTitle.Text = if matching then "สี" elseif colorInfo then ("สี%s  +%s"):format(colorInfo.Name, Theme.FormatMoney(colorPrice)) else "สีเดิมของวัสดุ"
+		for id, b in modeButtons do
+			local active = (id == "Match") == matching
+			b.BackgroundColor3 = if active then PAINT_UI.Green else PAINT_UI.Kraft
+			b.TextColor3 = if active then Color3.new(1, 1, 1) else PAINT_UI.Text
 		end
-		for _, child in styleGrid:GetChildren() do
-			if child:IsA("GuiButton") then
-				child:Destroy()
+		for id, b in tabButtons do
+			local active = id == paintTarget
+			b.BackgroundColor3 = if active then PAINT_UI.Green else PAINT_UI.Kraft
+			b.TextColor3 = if active then Color3.new(1, 1, 1) else PAINT_UI.Text
+		end
+		-- ปุ่มวัสดุ: สร้างใหม่เฉพาะตอนเปลี่ยนหมวด (ไม่งั้นตำแหน่งที่เลื่อนอยู่เด้งกลับ)
+		if styleGrid:GetAttribute("Target") ~= target then
+			styleGrid:SetAttribute("Target", target)
+			for _, child in styleGrid:GetChildren() do
+				if child:IsA("GuiButton") then
+					child:Destroy()
+				end
+			end
+			styleGrid.CanvasPosition = Vector2.zero
+			for order, style in BuildConfig.Styles[target] do
+				local b = Instance.new("TextButton")
+				b.Name = style.Id
+				b.LayoutOrder = order
+				b.AutoButtonColor = false
+				b.Font = Theme.Fonts.Bold
+				b.TextSize = 15
+				b.TextColor3 = Color3.new(1, 1, 1)
+				b.TextStrokeTransparency = 0.2
+				b.BackgroundColor3 = style.Color:Lerp(Color3.new(0, 0, 0), 0.25)
+				b.Parent = styleGrid
+				Theme.Corner(b, 10)
+				Theme.Stroke(b, PAINT_UI.Border, 2)
+				b.Activated:Connect(function()
+					local currentStyles = pickTables()
+					currentStyles[target] = style.Id
+					matchWall = matchWall and not isMatching()
+					refreshPaintPanel()
+				end)
 			end
 		end
-		for order, style in BuildConfig.Styles[paintTarget] do
-			local b = Instance.new("TextButton")
-			b.LayoutOrder = order
-			b.AutoButtonColor = false
-			b.Text = ("%s  %s"):format(style.Name, Theme.FormatMoney(style.Price))
-			b.Font = Theme.Fonts.Bold
-			b.TextSize = 15
-			b.TextColor3 = Color3.new(1, 1, 1)
-			b.TextStrokeTransparency = 0.2
-			b.BackgroundColor3 = style.Color:Lerp(Color3.new(0, 0, 0), 0.25)
-			b.Parent = styleGrid
-			Theme.Corner(b, 10)
-			local selected = style.Id == paintStyle[paintTarget]
-			Theme.Stroke(b, if selected then Theme.Colors.Accent else Theme.Colors.Stroke, if selected then 4 else 2)
-			b.Activated:Connect(function()
-				paintStyle[paintTarget] = style.Id
-				refreshPaintPanel()
-			end)
+		for _, style in BuildConfig.Styles[target] do
+			local b = styleGrid:FindFirstChild(style.Id) :: TextButton
+			-- ราคาวัสดุอย่างเดียว (ค่าสีบอกที่หัวข้อสี) · แบบเริ่มต้นตอนวางใหม่ = ฟรี
+			local free = not isPaint and style.Id == BuildConfig.DefaultStyle[target]
+			b.Text = if free then style.Name .. "  ฟรี" else ("%s  +%s"):format(style.Name, Theme.FormatMoney(style.Price))
+			local selected = not matching and style.Id == picked.Id
+			local buttonStroke = b:FindFirstChildOfClass("UIStroke") :: UIStroke
+			buttonStroke.Color = if selected then PAINT_UI.Edge else PAINT_UI.Border
+			buttonStroke.Thickness = if selected then 4 else 2
 		end
 		for index, b in swatchButtons do
 			local stroke = b:FindFirstChildOfClass("UIStroke")
-			local selected = index == paintColor[paintTarget]
+			local selected = not matching and index == colors[target]
 			if stroke then
-				stroke.Color = if selected then Theme.Colors.Accent else Theme.Colors.Stroke
+				stroke.Color = if selected then PAINT_UI.Edge else PAINT_UI.Border
 				stroke.Thickness = if selected then 4 else 2
 			end
 		end
 		local swatch = swatchButtons[0]
-		swatch.BackgroundColor3 = currentStyle().Color
-		info.Text = ("%s · ชิ้นละ %s · คลิกหรือลากบน%sในร้าน"):format(currentStyle().Name, Theme.FormatMoney(currentStyle().Price), if paintTarget == "Wall" then "ผนัง" elseif paintTarget == "Floor" then "พื้น" else "หลังคา")
+		swatch.BackgroundColor3 = if finish == "Color" then PAINT_UI.Kraft else picked.Color
+		local targetName = if target == "Wall" then "ผนัง" elseif target == "Floor" then "พื้น" else "หลังคา"
+		if isPaint then
+			info.Text = ("%s\nวัสดุ %s + สี %s  คลิกหรือลากบน%s"):format(lookName(picked, colorIndex), Theme.FormatMoney(picked.Price), Theme.FormatMoney(colorPrice), targetName)
+		elseif matching then
+			info.Text = "ใช้วัสดุกับสีของผนังที่วางทับ ไม่คิดเงินเพิ่ม\nหรือเลือกวัสดุ/สีด้านบนได้เลย"
+		else
+			local styleId, pickedColor = picked.Id, colorIndex
+			if item and item.IsWall then
+				styleId, pickedColor = BuildConfig.ClampLook(item.Kind, styleId, pickedColor)
+			end
+			local add = BuildConfig.FinishCost(target, nil, nil, styleId, pickedColor)
+			info.Text = if add > 0 then ("บวกเพิ่มช่องละ %s\nราคาเท่ากับวางแล้วค่อยทาสี"):format(Theme.FormatMoney(add)) else "แบบเริ่มต้น ไม่คิดเงินเพิ่ม"
+		end
 		if hoverBox then
 			hoverBox.Color3 = paintColorPreview()
 		end
@@ -905,8 +1166,23 @@ end
 -- Public (DecorController เรียก)
 ---------------------------------------------------------------------
 
+-- ความกว้างแผงเลือกสีบนจอจริง (พิกเซล)
+function BuildController.PaintPanelWidth(): number
+	local scale = paintPanel and paintPanel:FindFirstChildOfClass("UIScale")
+	return if scale then paintPanel.Size.X.Offset * scale.Scale else 0
+end
+
 function BuildController.IsActive(): boolean
 	return item ~= nil
+end
+
+-- เปิดแผงวัสดุ/สี (สร้างครั้งแรกที่ใช้)
+local function openPicker()
+	if not paintGui then
+		buildPaintPanel()
+	end
+	refreshPaintPanel();
+	(paintGui :: ScreenGui).Enabled = true
 end
 
 function BuildController.Stop()
@@ -960,7 +1236,7 @@ function BuildController.Start(newItem: BuildConfig.BuildItem, newUi: UI)
 	preview.Parent = workspace
 
 	if newItem.Kind == "Land" then
-		newUi.Open("คลิกซ้าย: ซื้อช่อง   ·   Q: เลิก")
+		newUi.Open("คลิก:ซื้อช่อง|Q:เลิก")
 		refreshLand()
 		-- ซื้อแล้ว (ช่องใหม่มาจาก server) → วาดช่องที่ซื้อได้ใหม่
 		local cells = (plot :: Model):FindFirstChild("Cells")
@@ -969,11 +1245,15 @@ function BuildController.Start(newItem: BuildConfig.BuildItem, newUi: UI)
 				task.defer(refreshLand)
 			end))
 		end
-	elseif newItem.Kind == "Wall" then
-		newUi.Open("กดค้าง + ลาก: สร้างผนัง   ·   Q: เลิก   ·   ทุบผนัง: ออกจากโหมดนี้แล้วคลิกผนัง")
+	elseif newItem.IsWall then
+		if newItem.Finish ~= "None" then
+			openPicker()
+		end
+		newUi.Open(if newItem.Drag then "กดค้างแล้วลาก:สร้าง|แผงขวา:เลือกแบบ|Q:เลิก" else "คลิกที่เส้นกริด:วาง ทับผนังเดิมได้|Q:เลิก")
 	elseif newItem.Kind == "Roof" then
 		ShopView.SetRoofOverride(ROOF_PREVIEW_FADE)
-		newUi.Open("กดค้าง + ลาก: มุงหลังคา (เริ่มบนหลังคาเดิม = รื้อ)   ·   Q: เลิก")
+		openPicker()
+		newUi.Open("กดค้างแล้วลาก:มุงหลังคา|เริ่มบนหลังคาเดิม:รื้อ|Q:เลิก")
 		local roofs = (plot :: Model):FindFirstChild("Roofs")
 		if roofs then
 			-- หลังคาเปลี่ยน (มุง/รื้อเสร็จ) → วาดเงาใหม่
@@ -985,17 +1265,10 @@ function BuildController.Start(newItem: BuildConfig.BuildItem, newUi: UI)
 			end))
 		end
 	elseif newItem.Kind == "Paint" then
-		if not paintGui then
-			buildPaintPanel()
-		end
-		refreshPaintPanel()
+		openPicker()
 		ShopView.SetRoofOverride(if paintTarget == "Roof" then ROOF_PREVIEW_FADE else nil)
 		hoverBox = makeBox(nil, paintColorPreview(), 0.05)
-		local gui = paintGui :: ScreenGui
-		gui.Enabled = true
-		newUi.Open("คลิก/ลาก: ทา   ·   เลือกวัสดุกับสีในแผงขวา   ·   Q: เลิก")
-	else
-		newUi.Open("คลิกซ้ายที่เส้นกริด: วาง (ทับผนังเดิมได้)   ·   Q: เลิก")
+		newUi.Open("คลิกหรือลาก:ทาสี|แผงขวา:เลือกวัสดุกับสี|Q:เลิก")
 	end
 end
 
@@ -1015,7 +1288,7 @@ function BuildController.Update()
 		updateRoof(target)
 	elseif current.Kind == "Paint" then
 		updatePaint(target)
-	elseif WALL_KINDS[current.Kind] then
+	elseif current.IsWall then
 		updateWall(target, current.Kind)
 	end
 end
@@ -1028,7 +1301,7 @@ function BuildController.MouseDown()
 	end
 	if current.Kind == "Land" then
 		task.spawn(clickLand)
-	elseif current.Kind == "Wall" then
+	elseif current.Drag then
 		local point = mouseOnFloor(target)
 		if point then
 			dragStart = ShopGrid.NearestVertex(point.X, point.Z)
@@ -1054,7 +1327,7 @@ function BuildController.MouseUp()
 	if not current or not target then
 		return
 	end
-	if current.Kind == "Wall" and dragStart then
+	if current.Drag and dragStart then
 		dragStart = nil
 		task.spawn(commitWalls, current.Kind)
 	elseif current.Kind == "Roof" and roofStart then

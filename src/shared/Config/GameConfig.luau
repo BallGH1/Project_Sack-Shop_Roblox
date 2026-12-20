@@ -92,7 +92,10 @@ local GameConfig = {
 
 	-- ตกแต่งร้าน (ของที่ขายดูใน Config/Furniture)
 	Decor = {
-		MaxFurniture = 60, -- วางของได้สูงสุดต่อร้าน (ไม่นับผนัง)
+		MaxFurniture = 100, -- วางของได้สูงสุดต่อร้าน (ไม่นับผนัง)
+		-- ความสวยของร้าน (Furniture.ShopBeauty) → ลูกค้ามาถี่ขึ้นสูงสุด BeautyMaxSpeedup (0 = ปิดระบบนี้)
+		BeautyMaxSpeedup = 0.6,
+		BeautyHalf = 200, -- ความสวยเท่านี้ได้ครึ่งหนึ่งของโบนัสสูงสุด
 		RefundRate = 0.5, -- ขายคืนได้เงินกลับกี่ %
 	},
 

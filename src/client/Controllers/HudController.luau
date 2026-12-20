@@ -25,6 +25,11 @@ local hotkeys: { [Enum.KeyCode]: () -> () } = {}
 -- เงิน
 ---------------------------------------------------------------------
 
+-- ตัวเลขบนป้ายเงิน: เหรียญข้างหน้ามี ฿ อยู่แล้ว ไม่ต้องใส่ซ้ำ
+local function pillMoney(amount: number): string
+	return (Theme.FormatMoney(amount):gsub("฿", ""))
+end
+
 local function popDelta(delta: number)
 	local label = Theme.Text(gui, {
 		AnchorPoint = Vector2.new(0, 0.5),
@@ -54,7 +59,7 @@ local function animateMoney(target: number)
 	local start = displayedMoney
 	local delta = target - start
 	if delta == 0 then
-		moneyLabel.Text = Theme.FormatMoney(target)
+		moneyLabel.Text = pillMoney(target)
 		return
 	end
 	popDelta(delta)
@@ -62,12 +67,12 @@ local function animateMoney(target: number)
 	local counter = Instance.new("NumberValue")
 	counter.Value = start
 	counter.Changed:Connect(function(value)
-		moneyLabel.Text = Theme.FormatMoney(value)
+		moneyLabel.Text = pillMoney(value)
 	end)
 	local tween = TweenService:Create(counter, TweenInfo.new(0.6, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), { Value = target })
 	tween:Play()
 	tween.Completed:Connect(function()
-		moneyLabel.Text = Theme.FormatMoney(target)
+		moneyLabel.Text = pillMoney(target)
 		counter:Destroy()
 	end)
 end
@@ -90,7 +95,7 @@ local function createMoneyPill()
 		BackgroundColor3 = Theme.Colors.Money,
 		TextColor3 = Color3.fromRGB(110, 70, 10),
 		Font = Theme.Fonts.Title,
-		TextSize = 20,
+		TextSize = 27,
 		Text = "฿",
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
@@ -113,7 +118,7 @@ local function createMoneyPill()
 		end
 	end
 	displayedMoney = player:GetAttribute("Money") or 0
-	moneyLabel.Text = Theme.FormatMoney(displayedMoney)
+	moneyLabel.Text = pillMoney(displayedMoney)
 	player:GetAttributeChangedSignal("Money"):Connect(sync)
 end
 
@@ -183,6 +188,13 @@ function HudController:AddButton(order: number, iconKey: string, text: string, h
 		stroke.Thickness = if active then 4 else 3
 	end
 	return tile, setActive
+end
+
+-- ซ่อน/แสดงแถบด้านซ้ายทั้งแถบ (เช่น โหมดแต่งร้านใช้จอเต็ม) ปุ่มลัดยังใช้ได้
+function HudController:SetVisible(visible: boolean)
+	if column then
+		column.Visible = visible
+	end
 end
 
 ---------------------------------------------------------------------

@@ -192,6 +192,117 @@ end
 --   SignPost ปักอยู่ในช่องที่ซื้อได้ → ย้ายออกไปนอกขอบหน้าแปลง ไม่ให้โผล่กลางร้าน
 local SIGN_POST_Z = -(ShopGrid.Half + 2.5)
 
+-- ป้ายแปลงแบบใหม่: ป้ายครีมขอบไม้ ชื่อแปลง / เจ้าของ (คนละบรรทัด) + ย่าน + ป้ายขนาด
+-- อ่านข้อความเดิมจากป้ายในแมพ ("แปลง N · ว่าง" / "ย่าน · 16x16") แล้วสร้างใหม่ (ทำตอนเริ่ม server ทุกครั้ง)
+local SIGN_COLORS = {
+	Cream = Color3.fromRGB(251, 245, 235),
+	Kraft = Color3.fromRGB(226, 209, 186),
+	Wood = Color3.fromRGB(122, 84, 52),
+	Text = Color3.fromRGB(59, 40, 30),
+	Text2 = Color3.fromRGB(125, 101, 84),
+	Green = Color3.fromRGB(78, 154, 101),
+}
+
+local function signLabel(parent: Instance, order: number, text: string, font: Enum.Font, size: number, color: Color3): TextLabel
+	local l = Instance.new("TextLabel")
+	l.LayoutOrder = order
+	l.BackgroundTransparency = 1
+	l.AutomaticSize = Enum.AutomaticSize.X
+	l.Size = UDim2.fromOffset(0, math.ceil(size * 1.55))
+	l.Font = font
+	l.TextSize = size
+	l.TextColor3 = color
+	l.Text = text
+	l.Parent = parent
+	return l
+end
+
+local function restyleLandSign(post: BasePart)
+	local gui = post:FindFirstChildWhichIsA("BillboardGui", true)
+	if not gui or gui:FindFirstChild("SignTag") then
+		return
+	end
+	local labels = {}
+	for _, child in gui:GetChildren() do
+		if child:IsA("TextLabel") then
+			table.insert(labels, child)
+		end
+	end
+	table.sort(labels, function(a, b)
+		return a.Position.Y.Scale < b.Position.Y.Scale
+	end)
+	local first = if labels[1] then labels[1].Text else ""
+	local second = if labels[2] then labels[2].Text else ""
+	local number = first:match("(%d+)")
+	local area, size = second:match("^(.-)%s*·%s*(.+)$")
+	area = area or second
+	for _, l in labels do
+		l:Destroy()
+	end
+
+	gui.Size = UDim2.fromOffset(360, 140)
+	gui.SizeOffset = Vector2.new(0, 0.5) -- ยกป้ายขึ้นเหนือหัวเสา ไม่ให้เสาทะลุตัวหนังสือ
+	local signTag = Instance.new("Frame")
+	signTag.Name = "SignTag"
+	signTag.AnchorPoint = Vector2.new(0.5, 1)
+	signTag.Position = UDim2.fromScale(0.5, 1)
+	signTag.Size = UDim2.fromOffset(0, 0)
+	signTag.AutomaticSize = Enum.AutomaticSize.XY
+	signTag.BackgroundColor3 = SIGN_COLORS.Cream
+	signTag.Parent = gui
+	local c = Instance.new("UICorner")
+	c.CornerRadius = UDim.new(0, 12)
+	c.Parent = signTag
+	local s = Instance.new("UIStroke")
+	s.Color = SIGN_COLORS.Wood
+	s.Thickness = 3
+	s.Parent = signTag
+	local pad = Instance.new("UIPadding")
+	pad.PaddingTop = UDim.new(0, 6)
+	pad.PaddingBottom = UDim.new(0, 8)
+	pad.PaddingLeft = UDim.new(0, 16)
+	pad.PaddingRight = UDim.new(0, 16)
+	pad.Parent = signTag
+	local layout = Instance.new("UIListLayout")
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.HorizontalAlignment = Enum.HorizontalAlignment.Center
+	layout.Parent = signTag
+
+	signLabel(signTag, 1, if number then "แปลง " .. number else first, Enum.Font.GothamBlack, 22, SIGN_COLORS.Text)
+	local owner = signLabel(signTag, 2, "ว่าง เปิดร้านได้", Enum.Font.GothamBold, 17, SIGN_COLORS.Green)
+	owner.Name = "OwnerLine"
+	if area ~= "" or size then
+		local row = Instance.new("Frame")
+		row.LayoutOrder = 3
+		row.BackgroundTransparency = 1
+		row.AutomaticSize = Enum.AutomaticSize.X
+		row.Size = UDim2.fromOffset(0, 26)
+		row.Parent = signTag
+		local rowLayout = Instance.new("UIListLayout")
+		rowLayout.FillDirection = Enum.FillDirection.Horizontal
+		rowLayout.VerticalAlignment = Enum.VerticalAlignment.Center
+		rowLayout.Padding = UDim.new(0, 8)
+		rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
+		rowLayout.Parent = row
+		if area ~= "" then
+			signLabel(row, 1, area, Enum.Font.GothamMedium, 14, SIGN_COLORS.Text2)
+		end
+		if size then
+			local sizeTag = signLabel(row, 2, size, Enum.Font.GothamBold, 13, SIGN_COLORS.Text)
+			sizeTag.BackgroundTransparency = 0
+			sizeTag.BackgroundColor3 = SIGN_COLORS.Kraft
+			sizeTag.Size = UDim2.fromOffset(0, 22)
+			local tc = Instance.new("UICorner")
+			tc.CornerRadius = UDim.new(0, 6)
+			tc.Parent = sizeTag
+			local tp = Instance.new("UIPadding")
+			tp.PaddingLeft = UDim.new(0, 7)
+			tp.PaddingRight = UDim.new(0, 7)
+			tp.Parent = sizeTag
+		end
+	end
+end
+
 local function prepareLandGrid()
 	local map = workspace:FindFirstChild("Map")
 	local grid = map and map:FindFirstChild("LandGrid")
@@ -215,10 +326,13 @@ local function prepareLandGrid()
 				post.CFrame = marker.CFrame * CFrame.new(rel.Position.X, rel.Position.Y, SIGN_POST_Z) * rel.Rotation
 			end
 		end
+		if post and post:IsA("BasePart") then
+			restyleLandSign(post)
+		end
 	end
 end
 
--- ป้ายเสาในแมพ (Map.LandGrid.Land<N>.SignPost) บรรทัดแรก "แปลง N · ว่าง" → เปลี่ยนตามเจ้าของ
+-- ป้ายเสาในแมพ (Map.LandGrid.Land<N>.SignPost): บรรทัดเจ้าของเปลี่ยนตามคนที่เปิดร้าน
 local function updateLandSign(plot: Model, owner: Player?)
 	local id = plot:GetAttribute("PlotId")
 	local map = workspace:FindFirstChild("Map")
@@ -226,9 +340,15 @@ local function updateLandSign(plot: Model, owner: Player?)
 	local land = grid and grid:FindFirstChild("Land" .. tostring(id))
 	local post = land and land:FindFirstChild("SignPost")
 	local gui = post and post:FindFirstChildWhichIsA("BillboardGui", true)
+	local ownerLine = gui and gui:FindFirstChild("OwnerLine", true)
+	if ownerLine and ownerLine:IsA("TextLabel") then
+		ownerLine.Text = if owner then "ร้านของ " .. owner.DisplayName else "ว่าง เปิดร้านได้"
+		ownerLine.TextColor3 = if owner then SIGN_COLORS.Text2 else SIGN_COLORS.Green
+		return
+	end
 	local label = gui and gui:FindFirstChildWhichIsA("TextLabel")
 	if label then
-		label.Text = ("แปลง %d · %s"):format(id, if owner then "ร้านของ " .. owner.DisplayName else "ว่าง")
+		label.Text = ("แปลง %d   %s"):format(id, if owner then "ร้านของ " .. owner.DisplayName else "ว่าง")
 	end
 end
 

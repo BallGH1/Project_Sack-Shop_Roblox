@@ -15,15 +15,19 @@
 --   → ถ้ารอนานเกิน CheckoutPatience ลูกค้าวางเสื้อคืนราวแล้วเดินออก
 -- NPC มาเฉพาะร้านที่มีเจ้าของ + มีเสื้อแขวนอยู่
 -- แต่ละร้านต้องมีจุด Fixtures/NpcSpawn (ทางเท้าหน้าแปลง) ที่เหลือหาทางเดินเอง
--- เคาน์เตอร์เป็นของตกแต่ง (Furniture Role = "Counter") ย้าย/เก็บได้ ในโมเดลมี Register, CheckoutSpot1/2
+-- เคาน์เตอร์เป็นของตกแต่ง (Furniture Role = "Counter") ย้าย/เก็บได้ ในโมเดลมี Register, CheckoutSpot1..N
+--   เคาน์เตอร์ดีขึ้น = ลูกค้าพร้อมกันได้มากขึ้น (MaxCustomers) และรอได้นานขึ้น (Patience)
+-- ความสวยของร้าน (ของแต่งร้าน) ทำให้ลูกค้ามาถี่ขึ้น ดู Furniture.ShopBeauty
 --   ร้านที่ไม่มีเคาน์เตอร์: ลูกค้าเดินดูได้ แต่ไม่หยิบเสื้อ (ไม่มีที่จ่ายเงิน)
 
 local Players = game:GetService("Players")
 local PathfindingService = game:GetService("PathfindingService")
+local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Rarities = require(ReplicatedStorage.Shared.Config.Rarities)
+local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local PlotService = require(script.Parent.PlotService)
 local ShopService = require(script.Parent.ShopService)
 
@@ -33,6 +37,7 @@ local NPCService = {}
 
 local rng = Random.new()
 local npcFolder: Folder
+local CUSTOMER_GROUP = "Customers" -- ลูกค้าเดินทะลุกันเองได้ (ไม่ดันกันที่คิวจนติดหรือกระเด็น)
 local customers: { [Player]: { [Model]: boolean } } = {}
 local nextSpawn: { [Player]: number } = {}
 
@@ -130,6 +135,11 @@ local function createCustomer(): Model?
 	end
 
 	npc.Name = "Customer"
+	for _, d in npc:GetDescendants() do
+		if d:IsA("BasePart") then
+			d.CollisionGroup = CUSTOMER_GROUP
+		end
+	end
 	local humanoid = npc:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.WalkSpeed = CONFIG.WalkSpeed
@@ -203,6 +213,11 @@ local function walkTo(npc: Model, target: Vector3)
 	connection:Disconnect()
 	if not reached and npc.Parent then
 		npc:PivotTo(CFrame.new(target + Vector3.new(0, 3, 0)))
+		local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
+		if root then
+			root.AssemblyLinearVelocity = Vector3.zero
+			root.AssemblyAngularVelocity = Vector3.zero
+		end
 	end
 end
 
@@ -273,6 +288,13 @@ end
 local function counterPart(counter: Model?, name: string): BasePart?
 	local part = counter and counter:FindFirstChild(name)
 	return if part and part:IsA("BasePart") then part else nil
+end
+
+-- ค่าของเคาน์เตอร์ (MaxCustomers / Patience) ไม่มีเคาน์เตอร์ = ค่าปกติใน GameConfig
+local function counterStat(plot: Model, name: string, default: number): number
+	local counter = getCounter(plot)
+	local value = counter and counter:GetAttribute(name)
+	return if typeof(value) == "number" then value else default
 end
 
 -- ปุ่ม "คิดเงิน" อยู่ที่ Register ของเคาน์เตอร์ (สร้างใหม่ถ้าเคาน์เตอร์ถูกเก็บ/ซื้อใหม่)
@@ -404,7 +426,6 @@ end
 local function waitForCheckout(player: Player, plot: Model, npc: Model, entry: QueueEntry, stillValid: () -> boolean): boolean
 	local counter = getCounter(plot)
 	local spot1 = counterPart(counter, "CheckoutSpot1")
-	local spot2 = counterPart(counter, "CheckoutSpot2")
 	local register = counterPart(counter, "Register")
 	if not spot1 then
 		return false
@@ -413,7 +434,7 @@ local function waitForCheckout(player: Player, plot: Model, npc: Model, entry: Q
 	queues[player] = queues[player] or {}
 	table.insert(queues[player], entry)
 
-	local deadline = os.clock() + CONFIG.CheckoutPatience
+	local deadline = os.clock() + counterStat(plot, "Patience", CONFIG.CheckoutPatience)
 	local warned = false
 	local currentSpot: BasePart? = nil
 
@@ -424,8 +445,15 @@ local function waitForCheckout(player: Player, plot: Model, npc: Model, entry: Q
 			break
 		end
 
-		-- เดินไปตำแหน่งคิวของตัวเอง (คนแรก = หน้าเคาน์เตอร์, ที่เหลือต่อคิวช่อง 2)
-		local targetSpot = if position == 1 then spot1 else (spot2 or spot1)
+		-- เดินไปตำแหน่งคิวของตัวเอง (คนแรก = หน้าเคาน์เตอร์, คนที่ n = CheckoutSpot<n> ถ้าไม่มีใช้จุดก่อนหน้า)
+		local targetSpot = spot1
+		for n = position, 2, -1 do
+			local queueSpot = counterPart(counter, "CheckoutSpot" .. n)
+			if queueSpot then
+				targetSpot = queueSpot
+				break
+			end
+		end
 		if targetSpot ~= currentSpot then
 			currentSpot = targetSpot
 			entry.Arrived = false
@@ -585,9 +613,11 @@ end
 -- Scheduler
 ---------------------------------------------------------------------
 
-local function scheduleNext(player: Player, listingCount: number)
+local function scheduleNext(player: Player, plot: Model, listingCount: number)
 	local base = rng:NextNumber(CONFIG.IntervalMin, CONFIG.IntervalMax)
 	local speedup = 1 + CONFIG.PerShirtSpeedup * math.max(listingCount - 1, 0)
+	-- ร้านสวย ลูกค้ามาถี่ขึ้น
+	speedup *= 1 + Furniture.BeautySpeedup(Furniture.ShopBeauty(plot:FindFirstChild("Furniture")))
 	nextSpawn[player] = os.clock() + base / speedup
 end
 
@@ -602,10 +632,10 @@ local function update()
 			-- เพิ่งเริ่มวางขาย: ลูกค้าคนแรกมาเร็วหน่อย
 			nextSpawn[player] = now + rng:NextNumber(3, 6)
 		elseif now >= nextSpawn[player] then
-			if countCustomers(player) < CONFIG.MaxPerShop then
+			if countCustomers(player) < counterStat(plot :: Model, "MaxCustomers", CONFIG.MaxPerShop) then
 				task.spawn(runCustomer, player, plot :: Model)
 			end
-			scheduleNext(player, listingCount)
+			scheduleNext(player, plot :: Model, listingCount)
 		end
 	end
 end
@@ -633,6 +663,8 @@ end
 ---------------------------------------------------------------------
 
 function NPCService:Init()
+	PhysicsService:RegisterCollisionGroup(CUSTOMER_GROUP)
+	PhysicsService:CollisionGroupSetCollidable(CUSTOMER_GROUP, CUSTOMER_GROUP, false)
 	-- เผื่อ copy โฟลเดอร์นี้มาจากตอนกด Play → ทิ้งของเก่า ระบบสร้างใหม่เอง
 	local stale = workspace:FindFirstChild("NPCs")
 	if stale then
