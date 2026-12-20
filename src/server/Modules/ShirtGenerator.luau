@@ -216,6 +216,7 @@ end
 -- แปลงเป็นข้อมูลที่ส่งให้ client ได้ (ตัด trueValue ออกถ้ายังไม่ส่งเกรด)
 function ShirtGenerator.ToPublic(shirt: Shirt): PublicShirt
 	local template = ShirtTemplates.Get(shirt.TemplateId)
+	local knownMin, knownMax = ShirtRules.KnownRange(shirt)
 	return {
 		Id = shirt.Id,
 		TemplateId = shirt.TemplateId,
@@ -223,8 +224,10 @@ function ShirtGenerator.ToPublic(shirt: Shirt): PublicShirt
 		Rarity = shirt.Rarity,
 		Condition = shirt.Condition,
 		Defects = table.clone(shirt.Defects),
-		PriceMin = shirt.PriceMin,
-		PriceMax = shirt.PriceMax,
+		PriceMin = knownMin, -- ช่วงที่แคบลงแล้วจากคำบ่นของลูกค้า
+		PriceMax = knownMax,
+		Heard = shirt.Heard,
+		HeardPrice = shirt.HeardPrice,
 		IsGraded = shirt.IsGraded,
 		Grade = shirt.Grade,
 		TrueValue = if shirt.IsGraded then shirt.TrueValue else nil,

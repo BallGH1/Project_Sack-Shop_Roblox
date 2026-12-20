@@ -14,6 +14,7 @@ local RunService = game:GetService("RunService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local CustomerConfig = require(ReplicatedStorage.Shared.Config.CustomerConfig)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local BuildConfig = require(ReplicatedStorage.Shared.Config.BuildConfig)
 
@@ -73,6 +74,8 @@ local function newTemplate()
 		Washing = {}, -- เสื้อที่อยู่ในเครื่องซักผ้า: [furnitureId | "city"] = { Shirts, EndsAt, Duration, Kind }
 		Displayed = {}, -- เสื้อที่แขวนขาย: ["ช่อง"] = { ShirtId, Price } (key เป็น string เพราะ DataStore ไม่ชอบ array โหว่)
 		Shirts = {}, -- [shirtId] = ShirtData (Phase 1 ข้อ 5) เก็บ trueValue ได้เพราะ DataStore อยู่ฝั่ง server
+		Service = CustomerConfig.Score.ServiceStart, -- คะแนนบริการของร้าน 0..1 (ShopScoreService)
+		BestStars = 1, -- ดาวสูงสุดที่ร้านเคยได้
 		Upgrades = {}, -- [upgradeId] = level
 		Vehicles = {}, -- [vehicleId] = true
 		Collection = {}, -- [templateId] = true

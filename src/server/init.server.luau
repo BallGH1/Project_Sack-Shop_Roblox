@@ -18,7 +18,9 @@ local LOAD_ORDER = {
 	"DecorService", -- ต้องอยู่หลัง ShopService (วางของตกแต่ง แล้วให้ ShopService วาดเสื้อ)
 	"WashService", -- เครื่องซักผ้า (ของตกแต่ง + ร้านซักผ้าในเมือง)
 	"SewService", -- ร้านเย็บผ้า: ซ่อมรอยขาด/ผ้ายืดด้วยมินิเกม
-	"NPCService",
+	"TrendService", -- เทรนด์ของเมือง (หมวดเสื้อขายดี)
+	"ShopScoreService", -- ความน่าเข้า ดาวร้าน และเหตุผลที่ลูกค้าหาย
+	"NPCService", -- คนเดินผ่าน ลูกค้า คิดเงิน ต่อราคา
 	"VehicleService", -- ซาเล้งขนกระสอบ (หลัง SackService และ NPCService: ใช้ collision group ของลูกค้า)
 }
 

@@ -21,6 +21,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local Rarities = require(Config:WaitForChild("Rarities"))
 local ShirtRules = require(Config:WaitForChild("ShirtRules"))
+local ShirtCategories = require(Config:WaitForChild("ShirtCategories"))
 local ShirtTemplates = require(Config:WaitForChild("ShirtTemplates"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local ShirtCard = require(script.Parent:WaitForChild("ShirtCard"))
@@ -316,7 +317,18 @@ function ShirtDetail:_fillInfo(shirt)
 	end
 
 	-- ราคา
-	local priceBox = section(info, 3, if shirt.IsGraded then "มูลค่า (ตรวจเกรดแล้ว)" else "ราคาประเมิน", 58)
+	local heard = not shirt.IsGraded and shirt.Heard
+	local priceBox = section(info, 3, if shirt.IsGraded then "มูลค่า (ตรวจเกรดแล้ว)" else "ราคาประเมิน", if heard then 80 else 58)
+	if heard then
+		text(priceBox, {
+			Position = UDim2.fromOffset(12, 54),
+			Size = UDim2.new(1, -24, 0, 18),
+			Font = Theme.Fonts.Body,
+			TextSize = 13,
+			TextColor3 = Theme.Colors.Muted,
+			Text = ("ตั้ง %s ลูกค้าบอก \"%s\""):format(ShirtCard.FormatMoney(shirt.HeardPrice), heard),
+		})
+	end
 	local priceText = if shirt.IsGraded and shirt.TrueValue
 		then ("%s · เกรด %d"):format(ShirtCard.FormatMoney(shirt.TrueValue), shirt.Grade)
 		else ShirtCard.FormatMoney(shirt.PriceMin) .. " - " .. ShirtCard.FormatMoney(shirt.PriceMax)
@@ -350,7 +362,8 @@ function ShirtDetail:Show(shirt)
 	self.Badge.BackgroundColor3 = rarity.Color:Lerp(Color3.new(0, 0, 0), 0.3)
 	self.BadgeStroke.Color = rarity.Color:Lerp(Color3.new(1, 1, 1), 0.4)
 	self.Name.Text = shirt.DisplayName
-	self.Category.Text = if template then ("หมวด %s"):format(template.Category) else ""
+	local category = template and ShirtCategories.Get(template.Category)
+	self.Category.Text = if category then ("%s หมวด%s"):format(category.Icon, category.Name) else ""
 	self.StageGradient.Color = ColorSequence.new(
 		rarity.Color:Lerp(Color3.new(0, 0, 0), 0.25),
 		rarity.Color:Lerp(Color3.new(0, 0, 0), 0.8)

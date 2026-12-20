@@ -42,10 +42,11 @@ rojo serve                                   # เปิดค้างไว้
 - [x] ตกแต่งร้าน: ราวตากผ้า / ตู้โชว์ / กรอบรูป วางได้อิสระ ย้าย/ขายคืนได้ (`DecorService`, `DecorController`, `PlacementRules`)
 - [x] ก่อสร้างร้าน: ซื้อที่ดินทีละช่อง 10x10 · ลากผนัง/ประตู/ประตูใหญ่/หน้าต่าง · มุงหลังคา · ทาสี/เปลี่ยนวัสดุ ผนัง-พื้น-หลังคา · กันวางของปิดทางลูกค้าไปเคาน์เตอร์ (`BuildService`, `BuildController`, `Shared/Building/*`, `Config/BuildConfig`)
 - [x] ของวางในร้าน 146 ชิ้น + โครงสร้าง 32 แบบ + วัสดุ 44 + สี 23 · หลักตั้งราคาอยู่หัวไฟล์ `Config/FurnitureCatalog` และ `Config/BuildConfig` · โมเดลอยู่ใน `Building/CatalogBuilder`
-- [x] ความสวยของร้าน: ของแต่งร้านทำให้ลูกค้ามาถี่ขึ้น (`Furniture.ShopBeauty`, ปรับ/ปิดที่ `GameConfig.Decor.BeautyMaxSpeedup`) · เคาน์เตอร์รุ่นดีรับลูกค้าพร้อมกันได้มากขึ้น
+- [x] ความสวยของร้าน: ของแต่งร้านเพิ่มคะแนนความน่าเข้า (`Furniture.ShopBeauty` → `Shared/Building/ShopScore`) · เคาน์เตอร์รุ่นดีรับลูกค้าพร้อมกันได้มากขึ้น
 - [x] ของแต่งร้านจากแมพ ( `ReplicatedStorage.FurnitureModels` สร้างด้วย `ServerStorage.MapTools.DecorImport` ใน place ไม่ได้อยู่ใน git)
 - [x] แผนคอเกม เฟส 1: ซาเล้งขน 3 ใบ (`VehicleService`, `SalengBuilder`, client `VehicleController`) · ชั้นกระสอบ/ตู้เก็บเสื้อ · กันดวงซวย · กันหมดตัว · ร้านเริ่มต้นแบบเพิงเก่ามีลานจอดรถ
 - [x] UI ใหม่ทั้งชุด (`UI/Theme`, `HudController`)
+- [x] แผนคอเกม เฟส 2: คนเดินผ่านหน้าร้านเลี้ยวเข้าตามความน่าเข้า ดาวร้าน 1 ถึง 5 (`ShopScoreService`, `ShopZones`, client `ShopReportController`) · ลูกค้ามีหมวดที่อยากได้ ต่อราคาที่เคาน์เตอร์ (`NPCService`, client `HaggleController`) · เทรนด์ทุก 10 นาที (`TrendService`) · ปุ่มราคา ถูก/กลาง/แพง และคำบ่นบีบช่วงราคา · ตัวเลขทั้งหมดอยู่ใน `Config/CustomerConfig`
 - [ ] อนาคต — จ้างพนักงานแคชเชียร์ (เรียก `NPCService:CheckoutNext` อัตโนมัติ)
 
 ## TODO สำคัญ

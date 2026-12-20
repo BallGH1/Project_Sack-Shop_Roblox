@@ -117,4 +117,36 @@ function ShirtRules.GetPriceRange(rarityName: string, condition: number): (numbe
 	return math.floor(rarity.MinPrice * multiplier), math.ceil(rarity.MaxPrice * multiplier)
 end
 
+-- ช่วงมูลค่าที่เจ้าของรู้ตอนนี้ (แคบลงเรื่อย ๆ จากคำบ่นของลูกค้า)
+function ShirtRules.KnownRange(shirt: any): (number, number)
+	local low = math.clamp(shirt.KnownMin or shirt.PriceMin, shirt.PriceMin, shirt.PriceMax)
+	local high = math.clamp(shirt.KnownMax or shirt.PriceMax, low, shirt.PriceMax)
+	return low, high
+end
+
+-- ระดับคำบ่น { ratio ต่ำสุด, ratio สูงสุด } ตรงกับ reactionText ใน NPCService
+local REACTION_BANDS = { { 0, 0.8 }, { 0.8, 1.0 }, { 1.0, 1.2 }, { 1.2, 1.5 }, { 1.5, math.huge } }
+local LOWEST_TRUST = 0.8 -- ลูกค้าประเมินเสื้อที่ยังไม่ส่งเกรดต่ำกว่าจริงได้ถึงเท่านี้
+
+-- ลูกค้าบ่นที่ราคา price → มูลค่าจริงต้องอยู่ช่วงไหน (ใช้แค่ระดับคำบ่นที่ผู้เล่นก็ได้ยิน ไม่ได้บอกค่าจริง)
+function ShirtRules.NarrowByReaction(shirt: any, price: number, ratio: number): (number, number)
+	local low, high = ShirtRules.KnownRange(shirt)
+	for _, band in REACTION_BANDS do
+		if ratio <= band[2] then
+			-- มูลค่าที่ลูกค้าคิด = price / ratio และมูลค่าจริง = ค่านั้น / (0.8..1)
+			if band[2] < math.huge then
+				low = math.max(low, math.floor(price / band[2]))
+			end
+			if band[1] > 0 then
+				high = math.min(high, math.ceil(price / band[1] / LOWEST_TRUST))
+			end
+			break
+		end
+	end
+	if low > high then
+		low = high
+	end
+	return low, high
+end
+
 return ShirtRules

@@ -49,8 +49,6 @@ export type FurnitureDef = {
 	ShirtCapacity: number?,
 }
 
-local GameConfig = require(script.Parent.GameConfig)
-
 export type Category = {
 	Id: string,
 	DisplayName: string,
@@ -460,7 +458,7 @@ local Furniture = {
 }
 
 ---------------------------------------------------------------------
--- ความสวยของร้าน: ของแต่งร้านทำให้ลูกค้ามาถี่ขึ้น (ราคาสูง = สวยกว่า แต่คุ้มต่อบาทน้อยลงเรื่อย ๆ)
+-- ความสวยของร้าน: ของแต่งร้านทำให้ร้านน่าเข้าขึ้น (ราคาสูง = สวยกว่า แต่คุ้มต่อบาทน้อยลงเรื่อย ๆ)
 ---------------------------------------------------------------------
 
 function Furniture.BeautyOf(def: FurnitureDef): number
@@ -486,12 +484,6 @@ function Furniture.ShopBeauty(furnitureFolder: Instance?): number
 		end
 	end
 	return math.round(total)
-end
-
--- ลูกค้ามาถี่ขึ้นกี่เท่าของปกติ (0.25 = ถี่ขึ้น 25%)
-function Furniture.BeautySpeedup(beauty: number): number
-	local config = GameConfig.Decor
-	return config.BeautyMaxSpeedup * beauty / (beauty + config.BeautyHalf)
 end
 
 function Furniture.Get(id: string): FurnitureDef?

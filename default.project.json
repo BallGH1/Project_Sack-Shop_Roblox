@@ -47,6 +47,15 @@
         "VehicleAction": {
           "$className": "RemoteFunction"
         },
+        "GetShopReport": {
+          "$className": "RemoteFunction"
+        },
+        "OpenHaggle": {
+          "$className": "RemoteEvent"
+        },
+        "HaggleAction": {
+          "$className": "RemoteFunction"
+        },
         "SaveSettings": {
           "$className": "RemoteEvent"
         }

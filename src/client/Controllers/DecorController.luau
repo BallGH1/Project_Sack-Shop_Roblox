@@ -18,10 +18,12 @@ local TextService = game:GetService("TextService")
 local Shared = ReplicatedStorage:WaitForChild("Shared")
 local GameConfig = require(Shared:WaitForChild("Config"):WaitForChild("GameConfig"))
 local Furniture = require(Shared.Config:WaitForChild("Furniture"))
+local CustomerConfig = require(Shared.Config:WaitForChild("CustomerConfig"))
 local UIIcons = require(Shared.Config:WaitForChild("UIIcons"))
 local FurnitureBuilder = require(Shared:WaitForChild("Building"):WaitForChild("FurnitureBuilder"))
 local PlacementRules = require(Shared.Building:WaitForChild("PlacementRules"))
 local ShopGrid = require(Shared.Building:WaitForChild("ShopGrid"))
+local ShopScore = require(Shared.Building:WaitForChild("ShopScore"))
 local StructureBuilder = require(Shared.Building:WaitForChild("StructureBuilder"))
 local BuildConfig = require(Shared.Config:WaitForChild("BuildConfig"))
 local BuildController = require(script.Parent:WaitForChild("BuildController"))
@@ -157,7 +159,7 @@ local function updateBeauty()
 	local plot = getMyPlot()
 	if beautyLabel then
 		local beauty = Furniture.ShopBeauty(plot and plot:FindFirstChild("Furniture"))
-		beautyLabel.Text = ("สวย %d   ลูกค้า +%d%%"):format(beauty, math.round(Furniture.BeautySpeedup(beauty) * 100))
+		beautyLabel.Text = ("สวย %d   %d/%d แต้ม"):format(beauty, math.round(ShopScore.BeautyPoints(beauty)), CustomerConfig.Score.Beauty)
 	end
 end
 

@@ -164,17 +164,18 @@ local function finish(player: Player, data, quality: any)
 		release(player)
 		return false, "เงินไม่พอ! ค่าซ่อม " .. formatMoney(quote.Price)
 	end
-	local oldMin, oldMax = shirt.PriceMin, shirt.PriceMax
+	local oldMin, oldMax = ShirtRules.KnownRange(shirt)
 	local before, after = ShirtCare.Sew(shirt, session.Defect, quote.MaxGain, quality)
 	release(player)
+	local newMin, newMax = ShirtRules.KnownRange(shirt)
 	local defectName = ShirtRules.Defects[session.Defect].Name
 	return true, ("ซ่อม%sเรียบร้อย! สภาพ %d%% → %d%%"):format(defectName, before, after), {
 		Before = before,
 		After = after,
 		OldPriceMin = oldMin,
 		OldPriceMax = oldMax,
-		PriceMin = shirt.PriceMin,
-		PriceMax = shirt.PriceMax,
+		PriceMin = newMin,
+		PriceMax = newMax,
 		Paid = quote.Price,
 	}
 end

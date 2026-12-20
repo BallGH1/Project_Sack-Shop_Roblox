@@ -21,6 +21,7 @@ local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local Rarities = require(Config:WaitForChild("Rarities"))
 local ShirtRules = require(Config:WaitForChild("ShirtRules"))
 local DefectOverlays = require(Config:WaitForChild("DefectOverlays"))
+local ShirtCategories = require(Config:WaitForChild("ShirtCategories"))
 local ShirtTemplates = require(Config:WaitForChild("ShirtTemplates"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 
@@ -357,6 +358,32 @@ function ShirtCard.Create(shirt): Frame
 
 	if rarity.Order >= 4 then
 		addShine(panel, card)
+	end
+
+	-- หมวดเสื้อ มุมขวาล่างของรูป (ลูกค้าถามหาเป็นหมวด) หมวดที่เป็นเทรนด์อยู่มีขอบทอง
+	local template = ShirtTemplates.Get(shirt.TemplateId)
+	local category = template and ShirtCategories.Get(template.Category)
+	if category then
+		local chip = label(panel, {
+			Name = "Category",
+			AnchorPoint = Vector2.new(1, 1),
+			Position = UDim2.fromScale(0.955, 0.95),
+			Size = UDim2.fromScale(0.2, 0.2),
+			SizeConstraint = Enum.SizeConstraint.RelativeXX,
+			BackgroundTransparency = 0,
+			BackgroundColor3 = category.Color:Lerp(Color3.new(0, 0, 0), 0.45),
+			Text = category.Icon,
+			ZIndex = 7,
+			PadY = 0.14,
+		})
+		corner(chip, UDim.new(1, 0))
+		if ReplicatedStorage:GetAttribute("TrendCategory") == category.Id then
+			local trendStroke = Instance.new("UIStroke")
+			trendStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
+			trendStroke.Color = Theme.Colors.Money
+			trendStroke.Thickness = 3
+			trendStroke.Parent = chip
+		end
 	end
 
 	-- ป้าย "วางขายอยู่" มุมขวาบน

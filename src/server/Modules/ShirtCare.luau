@@ -38,6 +38,14 @@ local function setCondition(shirt, newCondition: number)
 	shirt.TrueValue = math.clamp(math.round(shirt.TrueValue / oldMultiplier * newMultiplier), priceMin, priceMax)
 	shirt.PriceMin = priceMin
 	shirt.PriceMax = priceMax
+	-- สิ่งที่ลูกค้าเคยบอกไว้ยังใช้ได้ แค่ขยับตามสภาพใหม่
+	if shirt.KnownMin and shirt.KnownMax then
+		local scale = newMultiplier / oldMultiplier
+		shirt.KnownMin = math.floor(shirt.KnownMin * scale)
+		shirt.KnownMax = math.ceil(shirt.KnownMax * scale)
+	end
+	shirt.Heard = nil
+	shirt.HeardPrice = nil
 end
 
 -- เอาตำหนิออก 1 ชนิด + สภาพดีขึ้น gain% คืน (สภาพเดิม, สภาพใหม่)

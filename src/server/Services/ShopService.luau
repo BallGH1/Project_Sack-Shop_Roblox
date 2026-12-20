@@ -15,6 +15,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Rarities = require(ReplicatedStorage.Shared.Config.Rarities)
+local ShirtRules = require(ReplicatedStorage.Shared.Config.ShirtRules)
 local ShirtTemplates = require(ReplicatedStorage.Shared.Config.ShirtTemplates)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local ShirtModel = require(ReplicatedStorage.Shared.Building.ShirtModel)
@@ -452,15 +453,30 @@ function ShopService:ReleaseReservation(player: Player, key: string)
 	end
 end
 
+function ShopService:GetShirtName(shirt): string
+	return displayName(shirt)
+end
+
+-- ลูกค้าดูแล้วไม่ซื้อ: จำคำบ่นไว้กับเสื้อ แล้วบีบช่วงมูลค่าที่เจ้าของเห็นให้แคบลง
+--   ratio = ราคา / มูลค่าที่ลูกค้าคิด (ShirtRules.NarrowByReaction แปลงเป็นช่วงมูลค่าจริงที่เป็นไปได้)
+function ShopService:RecordReaction(player: Player, listing: Listing, ratio: number, text: string)
+	local shirt = listing.Shirt
+	if shirt.IsGraded then
+		return
+	end
+	shirt.KnownMin, shirt.KnownMax = ShirtRules.NarrowByReaction(shirt, listing.Price / (1 + listing.Bonus), ratio)
+	shirt.Heard = text
+	shirt.HeardPrice = listing.Price
+end
+
 -- คิดเงินเสร็จ: ตรวจว่ายังเป็นตัวเดิมอยู่ แล้วลบเสื้อ + ให้เงิน (ไม่มี yield = ขายซ้ำไม่ได้)
-function ShopService:SellToNPC(player: Player, key: string, shirtId: string): boolean
+--   payment = เงินที่ลูกค้าจ่ายจริง (หลังต่อราคา / บวกของตรงใจ) ผู้เรียกเป็นคนแจ้งเตือนเจ้าของ
+function ShopService:SellToNPC(player: Player, key: string, shirtId: string, payment: number): boolean
 	local data = DataService:GetData(player)
 	local entry = data and data.Displayed[key]
 	if not entry or entry.ShirtId ~= shirtId or not data.Shirts[shirtId] then
 		return false
 	end
-	local shirt = data.Shirts[shirtId]
-	local price = entry.Price
 
 	if reserved[player] then
 		reserved[player][key] = nil
@@ -468,10 +484,8 @@ function ShopService:SellToNPC(player: Player, key: string, shirtId: string): bo
 	data.Displayed[key] = nil
 	data.Shirts[shirtId] = nil
 	data.Stats.ShirtsSold += 1
-	DataService:AddMoney(player, price, "SellToNPC")
+	DataService:AddMoney(player, payment, "SellToNPC")
 	renderSlot(player, key)
-
-	Notify(player, "ขาย " .. displayName(shirt) .. " ได้ " .. formatMoney(price) .. "!", "success")
 	return true
 end
 

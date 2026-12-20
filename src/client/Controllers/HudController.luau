@@ -126,6 +126,22 @@ end
 -- ปุ่มเมนู
 ---------------------------------------------------------------------
 
+local hotkeyBadges: { TextLabel } = {}
+
+local function isTouch(): boolean
+	return UserInputService.PreferredInput == Enum.PreferredInput.Touch
+end
+
+-- จอสัมผัส: เลื่อนแถบขึ้นชิดบน ไม่ให้ทับปุ่มเดินมุมซ้ายล่าง และซ่อนป้ายปุ่มลัด
+local function layoutForInput()
+	local touch = isTouch()
+	column.AnchorPoint = Vector2.new(0, if touch then 0 else 0.5)
+	column.Position = if touch then UDim2.new(0, 14, 0, 4) else UDim2.new(0, 14, 0.5, 0)
+	for _, badge in hotkeyBadges do
+		badge.Visible = not touch
+	end
+end
+
 -- เพิ่มปุ่มกระเบื้องด้านซ้าย (รูปด้านบน + ชื่อด้านล่าง) คืนปุ่มกับฟังก์ชันตั้งสถานะ "กำลังเปิดอยู่"
 --   iconKey = คีย์ใน Config/UIIcons, color = สีกระเบื้อง
 function HudController:AddButton(order: number, iconKey: string, text: string, hotkey: Enum.KeyCode?, color: Color3, callback: () -> ()): (TextButton, (boolean) -> ())
@@ -179,6 +195,8 @@ function HudController:AddButton(order: number, iconKey: string, text: string, h
 		Theme.Corner(badge, 13)
 		Theme.Stroke(badge, Color3.fromRGB(42, 29, 20), 2)
 		hotkeys[hotkey] = callback
+		table.insert(hotkeyBadges, badge)
+		badge.Visible = not isTouch()
 	end
 
 	tile.Activated:Connect(callback)
@@ -188,6 +206,17 @@ function HudController:AddButton(order: number, iconKey: string, text: string, h
 		stroke.Thickness = if active then 4 else 3
 	end
 	return tile, setActive
+end
+
+-- เพิ่มป้ายกว้างเต็มแถบระหว่างป้ายเงินกับกระเบื้องปุ่ม (เช่น ดาวร้าน) ผู้เรียกใส่เนื้อหาเอง
+function HudController:AddWide(order: number, height: number): TextButton
+	local button = Instance.new("TextButton")
+	button.LayoutOrder = order
+	button.Size = UDim2.fromOffset(TILE_SIZE * 2 + 10, height)
+	button.AutoButtonColor = false
+	button.Text = ""
+	button.Parent = column
+	return button
 end
 
 -- ซ่อน/แสดงแถบด้านซ้ายทั้งแถบ (เช่น โหมดแต่งร้านใช้จอเต็ม) ปุ่มลัดยังใช้ได้
@@ -222,12 +251,15 @@ function HudController:Start()
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = column
 
+	layoutForInput()
+	UserInputService:GetPropertyChangedSignal("PreferredInput"):Connect(layoutForInput)
+
 	createMoneyPill()
 
 	-- กระเบื้องปุ่ม 2 คอลัมน์ใต้ป้ายเงิน
 	grid = Instance.new("Frame")
 	grid.Name = "Tiles"
-	grid.LayoutOrder = 1
+	grid.LayoutOrder = 10
 	grid.Size = UDim2.fromOffset(TILE_SIZE * 2 + 10, 0)
 	grid.AutomaticSize = Enum.AutomaticSize.Y
 	grid.BackgroundTransparency = 1

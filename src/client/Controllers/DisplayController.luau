@@ -6,6 +6,11 @@
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
+local CustomerConfig = require(Config:WaitForChild("CustomerConfig"))
+local ShirtCategories = require(Config:WaitForChild("ShirtCategories"))
+local ShirtTemplates = require(Config:WaitForChild("ShirtTemplates"))
+
 local UI = script.Parent.Parent:WaitForChild("UI")
 local ShirtCard = require(UI:WaitForChild("ShirtCard"))
 local Theme = require(UI:WaitForChild("Theme"))
@@ -37,11 +42,37 @@ local function parsePrice(text: string): number?
 	return tonumber(digits)
 end
 
-local function suggestedPrice(shirt): number
+-- มูลค่าที่เดาได้ตอนนี้ (ช่วงแคบลงเมื่อลูกค้าบ่นเรื่องราคา)
+local function estimate(shirt): number
 	if shirt.IsGraded and shirt.TrueValue then
 		return shirt.TrueValue
 	end
-	return math.floor((shirt.PriceMin + shirt.PriceMax) / 2)
+	return (shirt.PriceMin + shirt.PriceMax) / 2
+end
+
+local function quickPrice(shirt, ratio: number): number
+	local price = estimate(shirt) * ratio
+	local step = if price < 100 then 1 elseif price < 1000 then 5 elseif price < 10000 then 50 else 100
+	return math.max(1, math.round(price / step) * step)
+end
+
+local function suggestedPrice(shirt): number
+	return quickPrice(shirt, CustomerConfig.PriceButtons[2].Ratio)
+end
+
+-- เดาว่าราคานี้จะขายยากง่ายแค่ไหน (เทียบกับที่ลูกค้าน่าจะคิด ใช้เกณฑ์เดียวกับคำบ่นของลูกค้า)
+local function outlook(shirt, price: number): (string, Color3)
+	local ratio = price / math.max(estimate(shirt) * (if shirt.IsGraded then 1 else 0.9), 1)
+	if ratio <= 0.84 then
+		return "ขายไว", Theme.Colors.Info
+	elseif ratio <= 1.02 then
+		return "ขายง่าย", Theme.Colors.Success
+	elseif ratio <= 1.2 then
+		return "พอมีลุ้น", Theme.Colors.Money
+	elseif ratio <= 1.5 then
+		return "ขายยาก", Color3.fromRGB(245, 150, 70)
+	end
+	return "แทบไม่มีใครซื้อ", Theme.Colors.Danger
 end
 
 -- ส่งคำสั่งไป server แล้วแจ้งผล คืน true ถ้าสำเร็จ
@@ -108,7 +139,8 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 
 	local info = Instance.new("Frame")
 	info.LayoutOrder = 1
-	info.Size = UDim2.new(1, 0, 0, 64)
+	local heard = not shirt.IsGraded and shirt.Heard
+	info.Size = UDim2.new(1, 0, 0, if heard then 86 else 64)
 	info.BackgroundColor3 = Theme.Colors.PanelLight
 	info.Parent = right
 	Theme.Corner(info, 10)
@@ -130,21 +162,47 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 			then Theme.FormatMoney(shirt.TrueValue)
 			else Theme.FormatMoney(shirt.PriceMin) .. "  –  " .. Theme.FormatMoney(shirt.PriceMax),
 	})
+	if heard then
+		Theme.Text(info, {
+			Position = UDim2.fromOffset(0, 50),
+			Size = UDim2.new(1, 0, 0, 20),
+			TextSize = 14,
+			Font = Theme.Fonts.Body,
+			TextColor3 = Theme.Colors.Muted,
+			Text = ("ตั้ง %s ลูกค้าบอก \"%s\""):format(Theme.FormatMoney(shirt.HeardPrice), heard),
+		})
+	end
+
+	-- หมวดเสื้อ + เทรนด์
+	local template = ShirtTemplates.Get(shirt.TemplateId)
+	local category = template and ShirtCategories.Get(template.Category)
+	if category then
+		local trending = ReplicatedStorage:GetAttribute("TrendCategory") == category.Id
+		Theme.Text(right, {
+			LayoutOrder = 2,
+			Size = UDim2.new(1, 0, 0, 22),
+			TextSize = 16,
+			TextColor3 = if trending then Theme.Colors.Money else Theme.Colors.Text,
+			Text = if trending
+				then ("%s %s กำลังเป็นเทรนด์ ลูกค้าจ่ายเพิ่มจากป้าย %d%%"):format(category.Icon, category.Name, math.round(CustomerConfig.Trend.Pay * 100))
+				else ("%s หมวด%s"):format(category.Icon, category.Name),
+		})
+	end
 
 	Theme.Text(right, {
-		LayoutOrder = 2,
-		Size = UDim2.new(1, 0, 0, 36),
+		LayoutOrder = 3,
+		Size = UDim2.new(1, 0, 0, 20),
 		TextWrapped = true,
 		TextSize = 14,
 		Font = Theme.Fonts.Body,
 		TextColor3 = Theme.Colors.Muted,
 		Text = if occupied and showOnly
-			then "💡 เสื้อตัวนี้วางโชว์อยู่ ลูกค้าจะไม่หยิบไปซื้อ ใส่ราคาแล้วกดวางขายเพื่อเริ่มขาย"
+			then "💡 วางโชว์อยู่ ลูกค้าไม่หยิบ ใส่ราคาแล้วกดวางขายเพื่อเริ่มขาย"
 			else "💡 วางขาย = ลูกค้าซื้อได้ · วางโชว์ = แต่งร้านเฉย ๆ ไม่ขาย",
 	})
 
 	local box = Instance.new("TextBox")
-	box.LayoutOrder = 3
+	box.LayoutOrder = 5
 	box.Size = UDim2.new(1, 0, 0, 48)
 	box.BackgroundColor3 = Theme.Colors.Backdrop
 	box.ClearTextOnFocus = false
@@ -158,6 +216,41 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 	Theme.Corner(box, 10)
 	Theme.Stroke(box, Theme.Colors.AccentDark, 2)
 
+	-- ราคาสำเร็จรูป: ถูก กลาง แพง (อยู่เหนือช่องราคา กดแล้วเติมให้ ยังแก้เองได้)
+	local quick = Instance.new("Frame")
+	quick.LayoutOrder = 4
+	quick.Size = UDim2.new(1, 0, 0, 46)
+	quick.BackgroundTransparency = 1
+	quick.Parent = right
+	for index, option in CustomerConfig.PriceButtons do
+		local value = quickPrice(shirt, option.Ratio)
+		local button = Theme.Button(quick, ("%s %s"):format(option.Name, Theme.FormatMoney(value)), "secondary", UDim2.new(1 / 3, -7, 1, 0))
+		button.Position = UDim2.new((index - 1) / 3, (index - 1) * 3.5, 0, 0)
+		button.TextSize = 16
+		button.Activated:Connect(function()
+			box.Text = tostring(value)
+		end)
+	end
+
+	local outlookLabel = Theme.Text(box, {
+		AnchorPoint = Vector2.new(1, 0),
+		Position = UDim2.new(1, -12, 0, 0),
+		Size = UDim2.new(0.5, 0, 1, 0),
+		TextXAlignment = Enum.TextXAlignment.Right,
+		TextSize = 16,
+		Text = "",
+	})
+	local function updateOutlook()
+		local value = parsePrice(box.Text)
+		if value and value > 0 then
+			outlookLabel.Text, outlookLabel.TextColor3 = outlook(shirt, value)
+		else
+			outlookLabel.Text = ""
+		end
+	end
+	box:GetPropertyChangedSignal("Text"):Connect(updateOutlook)
+	updateOutlook()
+
 	local function readPrice(): number?
 		local value = parsePrice(box.Text)
 		if not value or value < 1 then
@@ -169,7 +262,7 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 
 	-- แถวปุ่มคู่
 	local row = Instance.new("Frame")
-	row.LayoutOrder = 4
+	row.LayoutOrder = 6
 	row.Size = UDim2.new(1, 0, 0, 44)
 	row.BackgroundTransparency = 1
 	row.Parent = right
@@ -227,7 +320,7 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 	end
 
 	local unlist = Theme.Button(right, "เก็บกลับคลัง", "danger", UDim2.new(1, 0, 0, 40))
-	unlist.LayoutOrder = 5
+	unlist.LayoutOrder = 7
 	unlist.Activated:Connect(function()
 		if send("Unlist") then
 			window:Close()
