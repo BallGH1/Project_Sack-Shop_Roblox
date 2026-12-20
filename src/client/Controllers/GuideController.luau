@@ -5,6 +5,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 
 local GuideConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("GuideConfig"))
 local UI = script.Parent.Parent:WaitForChild("UI")
@@ -110,13 +111,21 @@ end
 -- แถบเป้าหมาย
 ---------------------------------------------------------------------
 
+-- จอสัมผัสไม่มีปุ่ม E / F
+local function forInput(text: string): string
+	if UserInputService.PreferredInput == Enum.PreferredInput.Touch then
+		return (text:gsub("กด [EF] ค้าง", "แตะปุ่มค้าง"):gsub("กด [EF] ", "แตะปุ่ม"))
+	end
+	return text
+end
+
 local function render()
 	if not view then
 		return
 	end
 	iconLabel.Text = view.Icon
 	title.Text = view.Text
-	sub.Text = view.Sub
+	sub.Text = forInput(view.Sub)
 	skip.Visible = view.Tutorial == true
 	if view.Tutorial then
 		counter.Text = ("%d/%d"):format(view.Index, view.Total)
@@ -222,7 +231,7 @@ local function showNext()
 	end)
 	Kit.Badge(card, UDim2.fromOffset(14, 14), 48, info.Icon, Theme.Colors.PanelLighter)
 	Theme.Text(card, { Position = UDim2.fromOffset(74, 10), Size = UDim2.new(1, -86, 0, 28), Font = Theme.Fonts.Title, TextSize = 18, TextColor3 = Theme.Colors.Accent, TextTruncate = Enum.TextTruncate.AtEnd, Text = info.Title })
-	Theme.Text(card, { Position = UDim2.fromOffset(74, 38), Size = UDim2.new(1, -88, 0, 50), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextSize = 15, Text = info.Text })
+	Theme.Text(card, { Position = UDim2.fromOffset(74, 38), Size = UDim2.new(1, -88, 0, 50), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextSize = 15, Text = forInput(info.Text) })
 	local ok = Theme.Button(card, "เข้าใจแล้ว", "primary", UDim2.fromOffset(110, 32))
 	ok.AnchorPoint = Vector2.new(1, 1)
 	ok.Position = UDim2.new(1, -12, 1, -10)

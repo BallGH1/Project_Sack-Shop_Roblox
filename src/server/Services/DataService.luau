@@ -61,6 +61,7 @@ local function newTemplate()
 		Money = GameConfig.StartingMoney,
 		LastPlotId = 0, -- แปลงร้านที่เลือกครั้งล่าสุด (หน้าเมนูเลือกไว้ให้ก่อน) 0 = ยังไม่เคยเลือก
 		Settings = { -- ตั้งค่าเสียงของผู้เล่น (client ส่งมาทาง Remotes.SaveSettings) จำข้ามเซิร์ฟ
+			SfxOn = true,
 			MusicOn = true,
 			MusicVolume = 0.5,
 		},
@@ -309,6 +310,7 @@ local function onPlayerAdded(player: Player)
 	profiles[player] = profile
 	syncMoney(player, profile)
 	player:SetAttribute("LastPlotId", data.LastPlotId)
+	player:SetAttribute("SfxOn", data.Settings.SfxOn)
 	player:SetAttribute("MusicOn", data.Settings.MusicOn)
 	player:SetAttribute("MusicVolume", data.Settings.MusicVolume)
 	player:SetAttribute("DataLoaded", true)
@@ -363,6 +365,9 @@ function DataService:GetMoney(player: Player): number?
 	return profile and profile.Data.Money
 end
 
+-- เงินที่ได้คืนจากของที่ซื้อไปแล้ว ไม่นับเป็นรายได้ (ไม่งั้นซื้อ ขายคืน วนไปก็ขึ้นอันดับได้)
+local REFUNDS = { SellFurniture = true, SellWall = true, SellRoof = true, BuildWallRefund = true }
+
 -- เพิ่มเงิน (เช่น ขายเสื้อได้) คืน true ถ้าสำเร็จ
 function DataService:AddMoney(player: Player, amount: number, reason: string?): boolean
 	local profile = profiles[player]
@@ -370,7 +375,9 @@ function DataService:AddMoney(player: Player, amount: number, reason: string?): 
 		return false
 	end
 	profile.Data.Money += amount
-	profile.Data.Stats.TotalEarned += amount
+	if not REFUNDS[reason or ""] then
+		profile.Data.Stats.TotalEarned += amount
+	end
 	syncMoney(player, profile)
 	moneyMoved:Fire(player, amount, profile.Data.Money, reason or "Other")
 	return true
@@ -427,10 +434,14 @@ local function onSaveSettings(player: Player, payload: any)
 	if type(payload.MusicOn) == "boolean" then
 		settings.MusicOn = payload.MusicOn
 	end
+	if type(payload.SfxOn) == "boolean" then
+		settings.SfxOn = payload.SfxOn
+	end
 	local volume = payload.MusicVolume
 	if type(volume) == "number" and volume == volume then
 		settings.MusicVolume = math.clamp(math.floor(volume * 100 + 0.5) / 100, 0, 1)
 	end
+	player:SetAttribute("SfxOn", settings.SfxOn)
 	player:SetAttribute("MusicOn", settings.MusicOn)
 	player:SetAttribute("MusicVolume", settings.MusicVolume)
 end

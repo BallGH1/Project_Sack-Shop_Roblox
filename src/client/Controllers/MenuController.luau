@@ -82,6 +82,7 @@ local music: Sound? = nil
 local settings = {
 	MusicVolume = MenuConfig.MusicVolume,
 	MusicOn = true,
+	SfxOn = true,
 }
 local refreshSoundUI: () -> () = function() end -- หน้าต่างตั้งค่าเสียงใส่ฟังก์ชันจริงตอนสร้าง
 
@@ -404,7 +405,7 @@ local function saveSettings()
 		end
 		local remote = Remotes:FindFirstChild("SaveSettings")
 		if remote and remote:IsA("RemoteEvent") then
-			remote:FireServer({ MusicOn = settings.MusicOn, MusicVolume = settings.MusicVolume })
+			remote:FireServer({ SfxOn = settings.SfxOn, MusicOn = settings.MusicOn, MusicVolume = settings.MusicVolume })
 		end
 	end)
 end
@@ -416,6 +417,7 @@ local function loadSavedSettings()
 	if type(on) == "boolean" then
 		settings.MusicOn = on
 	end
+	settings.SfxOn = player:GetAttribute("SfxOn") ~= false
 	if type(volume) == "number" then
 		settings.MusicVolume = math.clamp(volume, 0, 1)
 	end
@@ -528,7 +530,7 @@ local function buildHowTo()
 		Title = "วิธีเล่น",
 		Subtitle = "จากกระสอบเก่า สู่ร้านมือสองในฝัน",
 		Icon = "📖",
-		DesignSize = Vector2.new(840, 560),
+		DesignSize = Vector2.new(1108, 560),
 	})
 	local grid = Instance.new("UIGridLayout")
 	grid.CellSize = UDim2.fromOffset(256, 206)
@@ -673,7 +675,7 @@ local function buildSettings()
 		Title = "ตั้งค่าเสียง",
 		Subtitle = "ปรับแล้วจำไว้ให้ เข้าเกมครั้งหน้าก็ใช้ค่าเดิม",
 		Icon = "🎵",
-		DesignSize = Vector2.new(620, 270),
+		DesignSize = Vector2.new(620, 360),
 	})
 	local list = Instance.new("UIListLayout")
 	list.Padding = UDim.new(0, 12)
@@ -696,7 +698,20 @@ local function buildSettings()
 		saveSettings()
 	end)
 
+	local sfxSlot = settingRow(settingsWindow.Body, 3, "🔔 เสียงในร้าน", "คิดเงิน เปิดกระสอบ ของหายาก")
+	local sfx, sfxHolder = menuButton(sfxSlot, "", "secondary", UDim2.fromOffset(130, 44))
+	sfxHolder.AnchorPoint = Vector2.new(1, 0.5)
+	sfxHolder.Position = UDim2.new(1, -4, 0.5, 0)
+	sfx.Activated:Connect(function()
+		settings.SfxOn = not settings.SfxOn
+		player:SetAttribute("SfxOn", settings.SfxOn) -- มีผลทันที ไม่ต้องรอ server
+		refreshSoundUI()
+		saveSettings()
+	end)
+
 	refreshSoundUI = function()
+		sfx.Text = if settings.SfxOn then "เปิดอยู่" else "ปิดอยู่"
+		Theme.SetButtonVariant(sfx, if settings.SfxOn then "success" else "secondary")
 		toggle.Text = if settings.MusicOn then "เปิดอยู่" else "ปิดอยู่"
 		Theme.SetButtonVariant(toggle, if settings.MusicOn then "success" else "secondary")
 		setSlider(settings.MusicVolume)

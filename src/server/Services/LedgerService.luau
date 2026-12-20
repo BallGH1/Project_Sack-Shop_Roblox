@@ -48,7 +48,7 @@ end
 -- มีอะไรน่าเล่าไหม (ขายได้ หรือลูกค้าหาย หรือพนักงานทำงาน)
 local function worthTelling(book: Book): boolean
 	for key, value in book do
-		if value > 0 and (key == "Sold" or StaffConfig.Get(key) or (key:sub(1, 5) == "Lost_" and CustomerConfig.Reasons[key:sub(6)])) then
+		if value > 0 and (key == "Sold" or key == "Delivered" or StaffConfig.Get(key) or (key:sub(1, 5) == "Lost_" and CustomerConfig.Reasons[key:sub(6)])) then
 			return true
 		end
 	end

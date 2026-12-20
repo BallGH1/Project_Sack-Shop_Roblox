@@ -51,6 +51,7 @@ rojo serve                                   # เปิดค้างไว้
 - [x] แผนคอเกม เฟส 4: งานส่งของ ไรเดอร์ รถกระบะ ลูกค้าขับรถมาจอด ป้ายเปิดปิดร้าน ถูกใจร้าน (`DeliveryService`, `ParkingService`, `VehicleService`, client `DeliveryController`) · `Config/DeliveryConfig`, `Config/VehicleConfig`
 - [x] แผนคอเกม เฟส 5: เสื้อป้ายทอง 1 ใน 500 · เสื้อ 40 แบบ (21 แบบเป็นการย้อมสีจากรูปเดิม ใส่รูปจริงทีหลังได้ที่ `ShirtTemplates` ช่อง TextureId) · อัลบั้ม 3 ช่องต่อแบบ ครบหมวดได้ของแต่งพิเศษ (`AlbumService`) · ของอวดรวย ซาเล้งทอง · ภารกิจรายวัน (`DailyService`, `Config/DailyConfig`) · อันดับร้าน ไปดูร้านคนอื่น (`RankService`, client `QuestController`)
 - [x] แผนคอเกม เฟส 6: ทูทอเรียลข้ามได้ แถบเป้าหมายต่อไป คำแนะนำตามจังหวะ (`TutorialService`, `Config/GuideConfig`, client `GuideController`) · สถิติเข้า Analytics ของ Roblox (`StatsService` ส่งเฉพาะเกมจริง ไม่ส่งใน Studio)
+- [x] เสียงในร้าน (client `SoundController`) ปิดได้ในหน้าตั้งค่าเสียง
 
 ## ก่อนเปิดเกมจริง (ต้องทำในเว็บ Roblox)
 

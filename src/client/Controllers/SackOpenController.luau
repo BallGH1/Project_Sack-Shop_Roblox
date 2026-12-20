@@ -24,6 +24,7 @@ local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local Rarities = require(Config:WaitForChild("Rarities"))
 local SackTypes = require(Config:WaitForChild("SackTypes"))
 local SackArt = require(Config:WaitForChild("SackArt"))
+local SoundController = require(script.Parent:WaitForChild("SoundController"))
 local ShirtRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("ShirtRules"))
 local ShirtCard = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("ShirtCard"))
 local ShirtViewport = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("ShirtViewport"))
@@ -989,6 +990,9 @@ local function reveal(shirt, index: number, total: number)
 		end
 	end
 
+	if order >= 5 then
+		SoundController:Play("Rare")
+	end
 	local start = openingCenter()
 	local show = Vector2.new(v.X * 0.5, v.Y * SHOW_Y)
 	local stageW = 340 * stageScale
@@ -1225,6 +1229,7 @@ local function show(sackTypeId: string, shirts)
 
 	-- 2) กรีด
 	waitForSlash()
+	SoundController:Play("Rip")
 	playSlash()
 
 	-- 3) เสื้อออกทีละตัว: เลื่อนกระสอบลงล่าง (ลำแสงตามไปด้วย) ให้มีที่โชว์เสื้อ
