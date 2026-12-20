@@ -718,6 +718,9 @@ local function visitShop(player: Player, plot: Model, npc: Model, kind: Customer
 			if ratio <= 1.2 then
 				chance += (if item.Matches then CustomerConfig.Want.MatchBuyBoost else 0) + (kind.BuyBoost or 0)
 			end
+			if player:GetAttribute("FirstCustomer") and ratio <= 1.5 then
+				chance = 1
+			end
 			if rng:NextNumber() < chance then
 				if ShopService:ReserveForNPC(player, listing.Key, listing.ShirtId) then
 					local trendy = categoryOf(listing.Shirt) == TrendService:Get()
@@ -785,7 +788,7 @@ local function visitShop(player: Player, plot: Model, npc: Model, kind: Customer
 		HoldUntil = 0,
 	}
 	local config = CustomerConfig.Haggle
-	if not kind.NoHaggle and not anyMatch and total >= config.MinPrice and rng:NextNumber() < config.Chance then
+	if not player:GetAttribute("FirstCustomer") and not kind.NoHaggle and not anyMatch and total >= config.MinPrice and rng:NextNumber() < config.Chance then
 		entry.Haggle = rollHaggle(total)
 	end
 	waitForCheckout(player, plot, npc, entry, stillValid)
@@ -834,6 +837,8 @@ local function enterChance(player: Player): number
 	local chance = ShopScoreService:GetChance(player)
 	if player:GetAttribute("ShopClosed") then
 		return 0
+	elseif player:GetAttribute("FirstCustomer") then
+		return 1 -- ทูทอเรียล: คนแรกเข้าร้านแน่ ๆ
 	elseif RushService:IsActive(player) then
 		return math.min(chance * StaffConfig.Rush.ChanceBoost, StaffConfig.Rush.ChanceCap)
 	end
@@ -919,7 +924,7 @@ local function runPasser(player: Player, plot: Model)
 		return frame:PointToWorldSpace(Vector3.new(x, groundY, laneZ))
 	end
 
-	local kind = rollKind(ShopScoreService:GetStars(player))
+	local kind = if player:GetAttribute("FirstCustomer") then CustomerConfig.Kinds[1] else rollKind(ShopScoreService:GetStars(player))
 	local want = rollWant(kind)
 	local interested = rng:NextNumber() < enterChance(player)
 	local decideX = rng:NextNumber(PASSER.DecideX[1], PASSER.DecideX[2])

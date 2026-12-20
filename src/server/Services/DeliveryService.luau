@@ -548,6 +548,22 @@ local function cleanup(player: Player)
 	dropRider(player)
 end
 
+-- มีเสื้อที่ตรงกับงานบนกระดานอยู่ไหม (TutorialService ใช้ตอนแนะนำงานส่ง)
+function DeliveryService:HasMatch(player: Player): boolean
+	local data = DataService:GetData(player)
+	if not data or not PlotService:GetPlot(player) then
+		return false
+	end
+	for _, order in getBoard(player, data).Orders do
+		for _, shirt in data.Shirts do
+			if fits(order, shirt) and available(player, shirt) then
+				return true
+			end
+		end
+	end
+	return false
+end
+
 function DeliveryService:Start()
 	changed = getRemote("RemoteEvent", "DeliveryChanged")
 	local remote = getRemote("RemoteFunction", "DeliveryAction") :: RemoteFunction

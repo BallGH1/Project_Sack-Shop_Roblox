@@ -19,6 +19,7 @@ local LOAD_ORDER = {
 	"ManageController", -- พนักงาน โฆษณา สรุปยอด ช่วงคนแห่
 	"DeliveryController", -- งานส่งของ + หมุดปลายทาง
 	"QuestController", -- ภารกิจรายวัน + อันดับร้าน
+	"GuideController", -- แถบเป้าหมายต่อไป ทูทอเรียล คำแนะนำ
 	"MoverController", -- ขยับรถลูกค้า/ไรเดอร์ให้ลื่น
 	"HaggleController", -- ต่อราคากับลูกค้าที่เคาน์เตอร์
 	"VehicleController", -- ขับซาเล้ง + ปุ่มเรียกรถ

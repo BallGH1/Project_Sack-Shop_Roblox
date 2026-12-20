@@ -88,7 +88,8 @@ local function newTemplate()
 		Album = {}, -- [templateId] = { Fine = true?, Gold = true? } ช่องสภาพดีกับช่องป้ายทอง (ช่องธรรมดาดูที่ Collection)
 		Rewards = {}, -- [furnitureId] = true ของรางวัลที่ปลดจากอัลบั้ม วางในร้านได้ฟรี
 		Daily = { Day = 0, Tasks = {}, Streak = 0, LastDone = 0 }, -- ภารกิจรายวัน (DailyService)
-		Tutorial = { Step = 1, Done = false, Hints = {} }, -- ทูทอเรียลถึงขั้นไหน / คำแนะนำที่เคยเห็นแล้ว
+		Tutorial = { Did = {}, Done = false, Sack = false, Hints = {} }, -- ขั้นที่ทำแล้ว / จบหรือข้าม / ได้กระสอบฟรีแล้ว / คำแนะนำที่เคยเห็นแล้ว (TutorialService)
+		OpenedTypes = {}, -- [sackTypeId] = true กระสอบแบบที่เคยเปิด
 		Stats = {
 			TotalEarned = 0,
 			SacksOpened = 0,
@@ -330,6 +331,10 @@ end
 ---------------------------------------------------------------------
 
 -- คืนตารางข้อมูลจริง (แก้ได้ แต่ระวัง) หรือ nil ถ้ายังโหลดไม่เสร็จ
+-- เงินขยับ (player, จำนวน + / -, ยอดหลังขยับ, reason)
+local moneyMoved = Instance.new("BindableEvent")
+DataService.MoneyMoved = moneyMoved.Event
+
 function DataService:GetData(player: Player): { [string]: any }?
 	local profile = profiles[player]
 	return profile and profile.Data
@@ -367,6 +372,7 @@ function DataService:AddMoney(player: Player, amount: number, reason: string?): 
 	profile.Data.Money += amount
 	profile.Data.Stats.TotalEarned += amount
 	syncMoney(player, profile)
+	moneyMoved:Fire(player, amount, profile.Data.Money, reason or "Other")
 	return true
 end
 
@@ -393,6 +399,7 @@ function DataService:TrySpend(player: Player, amount: number, reason: string?): 
 	end
 	profile.Data.Money -= amount
 	syncMoney(player, profile)
+	moneyMoved:Fire(player, -amount, profile.Data.Money, reason or "Other")
 	return true
 end
 

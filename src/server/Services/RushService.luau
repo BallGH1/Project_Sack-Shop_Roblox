@@ -58,7 +58,7 @@ local function update(player: Player, dt: number)
 			player:SetAttribute("RushEndsAt", nil)
 			Notify(player, "ช่วงคนแห่จบแล้ว", "info")
 		end
-	elseif data.RushStored > 0 and not player:GetAttribute("ShopClosed") then
+	elseif data.RushStored > 0 and data.Tutorial.Done and not player:GetAttribute("ShopClosed") then -- ระหว่างทูทอเรียลเก็บไว้ก่อน
 		data.RushStored -= 1
 		player:SetAttribute("RushStartsAt", now + CONFIG.Warning)
 		player:SetAttribute("RushEndsAt", now + CONFIG.Warning + CONFIG.Duration)

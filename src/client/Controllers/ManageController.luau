@@ -475,7 +475,7 @@ end
 ---------------------------------------------------------------------
 
 local function createRushBanner(gui: ScreenGui)
-	local banner = Kit.Panel(gui, UDim2.new(0.5, 0, 0, 6), UDim2.fromOffset(330, 46), Color3.fromRGB(206, 72, 58), 23)
+	local banner = Kit.Panel(gui, UDim2.new(0.5, 0, 0, 72), UDim2.fromOffset(330, 40), Color3.fromRGB(206, 72, 58), 20) -- ใต้แถบเป้าหมาย (GuideController)
 	banner.Name = "RushBanner"
 	banner.AnchorPoint = Vector2.new(0.5, 0)
 	banner.Visible = false

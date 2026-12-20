@@ -55,7 +55,7 @@ CustomerConfig.Score = {
 -- ดาว: Score = แต้มขั้นต่ำ · Chance = โอกาสที่คนเดินผ่านจะเลี้ยวเข้า (ระหว่างดาวไล่ขึ้นทีละนิด)
 CustomerConfig.Stars = {
 	{ Score = 0, Chance = 0.15, Unlock = "คนเดินผ่านทั่วไป" },
-	{ Score = 30, Chance = 0.25, Unlock = "คนเริ่มจำร้านได้" },
+	{ Score = 38, Chance = 0.25, Unlock = "คนเริ่มจำร้านได้" },
 	{ Score = 52, Chance = 0.35, Unlock = "วัยรุ่นสายแฟ มาตามเทรนด์" },
 	{ Score = 70, Chance = 0.48, Unlock = "นักสะสม หา Epic ขึ้นไป" },
 	{ Score = 86, Chance = 0.60, Unlock = "คนดัง เหมาหลายตัว" },

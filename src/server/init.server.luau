@@ -30,6 +30,8 @@ local LOAD_ORDER = {
 	"ParkingService", -- ลูกค้าขับรถมาจอดหน้าร้าน
 	"DailyService", -- ภารกิจรายวัน
 	"RankService", -- อันดับร้าน ไปเที่ยวร้านคนอื่น
+	"TutorialService", -- สอนเล่น เป้าหมายต่อไป คำแนะนำ
+	"StatsService", -- สถิติเข้า Analytics ของ Roblox
 	"VehicleService", -- ซาเล้งขนกระสอบ (หลัง SackService และ NPCService: ใช้ collision group ของลูกค้า)
 }
 

@@ -517,6 +517,7 @@ local function notifyFull(player: Player, plot: Model)
 	local now = os.clock()
 	if now - (lastFullNotice[player] or 0) > 4 then
 		lastFullNotice[player] = now
+		GameEvents.Fire(player, "StorageFull")
 		Notify(player, ("ที่เก็บกระสอบเต็มแล้ว (%d ใบ) เปิดกระสอบ หรือซื้อชั้นกระสอบเพิ่มในแผงตกแต่ง"):format(capacityOf(plot)), "error")
 	end
 end
@@ -952,6 +953,23 @@ local function rescueBroke()
 			end
 		end
 	end
+end
+
+-- รถของผู้เล่นที่จอดอยู่ในโลกตอนนี้
+function SackService:GetVehicle(player: Player): Model?
+	return getVehicle(player)
+end
+
+-- จุดขายกระสอบในโกดัง (ใบถูกสุดที่วางขายอยู่)
+function SackService:GetSaleSpot(): Vector3?
+	local best, bestPrice = nil, math.huge
+	for _, sack in sacks do
+		local sackType = SackTypes.Get(sack.TypeId)
+		if sack.State == "ForSale" and sackType and sackType.Price < bestPrice then
+			best, bestPrice = sack.Body.Position, sackType.Price
+		end
+	end
+	return best
 end
 
 function SackService:GetPlacedSacks(player: Player): { Sack }

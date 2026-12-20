@@ -30,7 +30,7 @@ local function createGui()
 	container = Instance.new("Frame")
 	container.Name = "Container"
 	container.AnchorPoint = Vector2.new(0.5, 0)
-	container.Position = UDim2.new(0.5, 0, 0, 64)
+	container.Position = UDim2.new(0.5, 0, 0, 118) -- ใต้แถบเป้าหมายกับป้ายช่วงคนแห่
 	container.Size = UDim2.fromOffset(620, 320)
 	container.BackgroundTransparency = 1
 	container.Parent = gui

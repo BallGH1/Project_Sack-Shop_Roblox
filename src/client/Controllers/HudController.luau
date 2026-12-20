@@ -226,6 +226,10 @@ function HudController:AddWide(order: number, height: number): TextButton
 end
 
 -- ซ่อน/แสดงแถบด้านซ้ายทั้งแถบ (เช่น โหมดแต่งร้านใช้จอเต็ม) ปุ่มลัดยังใช้ได้
+function HudController:IsVisible(): boolean
+	return column ~= nil and column.Visible
+end
+
 function HudController:SetVisible(visible: boolean)
 	if column then
 		column.Visible = visible

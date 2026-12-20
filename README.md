@@ -47,7 +47,17 @@ rojo serve                                   # เปิดค้างไว้
 - [x] แผนคอเกม เฟส 1: ซาเล้งขน 3 ใบ (`VehicleService`, `SalengBuilder`, client `VehicleController`) · ชั้นกระสอบ/ตู้เก็บเสื้อ · กันดวงซวย · กันหมดตัว · ร้านเริ่มต้นแบบเพิงเก่ามีลานจอดรถ
 - [x] UI ใหม่ทั้งชุด (`UI/Theme`, `HudController`)
 - [x] แผนคอเกม เฟส 2: คนเดินผ่านหน้าร้านเลี้ยวเข้าตามความน่าเข้า ดาวร้าน 1 ถึง 5 (`ShopScoreService`, `ShopZones`, client `ShopReportController`) · ลูกค้ามีหมวดที่อยากได้ ต่อราคาที่เคาน์เตอร์ (`NPCService`, client `HaggleController`) · เทรนด์ทุก 10 นาที (`TrendService`) · ปุ่มราคา ถูก/กลาง/แพง และคำบ่นบีบช่วงราคา · ตัวเลขทั้งหมดอยู่ใน `Config/CustomerConfig`
-- [ ] อนาคต — จ้างพนักงานแคชเชียร์ (เรียก `NPCService:CheckoutNext` อัตโนมัติ)
+- [x] แผนคอเกม เฟส 3: พนักงาน 4 ตำแหน่ง 5 ระดับ โฆษณา ช่วงคนแห่ สรุปตอนไม่อยู่ร้าน (`StaffService`, `ManageService`, `RushService`, `LedgerService`, client `ManageController`) · ตัวเลขอยู่ใน `Config/StaffConfig`
+- [x] แผนคอเกม เฟส 4: งานส่งของ ไรเดอร์ รถกระบะ ลูกค้าขับรถมาจอด ป้ายเปิดปิดร้าน ถูกใจร้าน (`DeliveryService`, `ParkingService`, `VehicleService`, client `DeliveryController`) · `Config/DeliveryConfig`, `Config/VehicleConfig`
+- [x] แผนคอเกม เฟส 5: เสื้อป้ายทอง 1 ใน 500 · เสื้อ 40 แบบ (21 แบบเป็นการย้อมสีจากรูปเดิม ใส่รูปจริงทีหลังได้ที่ `ShirtTemplates` ช่อง TextureId) · อัลบั้ม 3 ช่องต่อแบบ ครบหมวดได้ของแต่งพิเศษ (`AlbumService`) · ของอวดรวย ซาเล้งทอง · ภารกิจรายวัน (`DailyService`, `Config/DailyConfig`) · อันดับร้าน ไปดูร้านคนอื่น (`RankService`, client `QuestController`)
+- [x] แผนคอเกม เฟส 6: ทูทอเรียลข้ามได้ แถบเป้าหมายต่อไป คำแนะนำตามจังหวะ (`TutorialService`, `Config/GuideConfig`, client `GuideController`) · สถิติเข้า Analytics ของ Roblox (`StatsService` ส่งเฉพาะเกมจริง ไม่ส่งใน Studio)
+
+## ก่อนเปิดเกมจริง (ต้องทำในเว็บ Roblox)
+
+- [ ] ตั้ง Server Size = 6
+- [ ] ลองเข้า ออก เข้าใหม่ในเกมที่ publish แล้ว เช็กว่าข้อมูลอยู่ครบ (ใน Studio ใช้ที่เก็บชั่วคราว)
+- [ ] อยากให้ Roblox โชว์อันดับเพื่อน/โลกในรายชื่อผู้เล่น: ลงทะเบียน OrderedDataStore ชื่อ `TotalEarned_v1` ใน Creator Hub > Leaderboards
+- [ ] `GameConfig.Dev.OnlyInStudio` เป็น true แล้ว บัญชีทดสอบไม่มีสิทธิ์พิเศษในเกมจริง
 
 ## TODO สำคัญ
 

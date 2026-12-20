@@ -21,6 +21,7 @@ local ShopZones = require(script.Parent.Parent.Modules.ShopZones)
 local Notify = require(script.Parent.Parent.Modules.Notify)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
+local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
 local LedgerService = require(script.Parent.LedgerService)
 
 local SCORE = CustomerConfig.Score
@@ -178,6 +179,9 @@ function ShopScoreService:Record(player: Player, kind: string)
 	end
 	table.insert(list, { At = os.clock(), Kind = kind })
 	LedgerService:Add(player, if CustomerConfig.Reasons[kind] then "Lost_" .. kind else kind)
+	if CustomerConfig.Reasons[kind] then
+		GameEvents.Fire(player, "CustomerLost", { Reason = kind })
+	end
 end
 
 local function countEvents(player: Player): { [string]: number }

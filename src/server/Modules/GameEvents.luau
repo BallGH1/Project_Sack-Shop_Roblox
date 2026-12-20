@@ -2,7 +2,8 @@
 --   GameEvents.Fire(player, "Sold", { Amount = 120, ShirtId = ... })
 --   GameEvents.Connect(function(player, name, info) ... end)
 -- ชื่อเหตุการณ์: SackBought, SackStored, SackOpened, Displayed, Sold, Washed, Sewn, Delivered, Hired, AdBought,
---                RushStarted, FurniturePlaced, LandBought, VehicleBought, AlbumNew, AlbumReward, DailyDone, TutorialStep
+--                RushStarted, FurniturePlaced, LandBought, VehicleBought, AlbumNew, AlbumReward, DailyDone,
+--                TutorialStart, TutorialStep, TutorialDone, TutorialSkipped, CustomerLost, StorageFull
 
 local GameEvents = {}
 

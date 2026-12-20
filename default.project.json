@@ -77,6 +77,15 @@
         "RankAction": {
           "$className": "RemoteFunction"
         },
+        "GuideChanged": {
+          "$className": "RemoteEvent"
+        },
+        "GuideHint": {
+          "$className": "RemoteEvent"
+        },
+        "GuideAction": {
+          "$className": "RemoteFunction"
+        },
         "SaveSettings": {
           "$className": "RemoteEvent"
         }

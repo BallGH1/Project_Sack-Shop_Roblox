@@ -31,6 +31,7 @@ local PathCheck = require(ReplicatedStorage.Shared.Building.PathCheck)
 local StructureBuilder = require(ReplicatedStorage.Shared.Building.StructureBuilder)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
+local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
 
 local BuildService = {}
 
@@ -232,6 +233,7 @@ local function buyLand(player: Player, data, plot: Model, key: any): (boolean, s
 	local entry = { F = BuildConfig.DefaultStyle.Floor }
 	data.Land[key] = entry
 	spawnCell(plot, key, entry)
+	GameEvents.Fire(player, "LandBought", { Price = price })
 	return true, "ซื้อที่ดินเพิ่ม 1 ช่อง (" .. formatMoney(price) .. ")"
 end
 

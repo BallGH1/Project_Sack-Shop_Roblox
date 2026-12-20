@@ -51,6 +51,7 @@ local function onOpenRequested(player: Player, sack)
 	local shirts = ShirtGenerator.RollSackWithPity(sackType, data.Pity, GameConfig.Sacks.PityOpens)
 	local public = InventoryService:AddShirts(player, shirts)
 	data.Stats.SacksOpened += 1
+	data.OpenedTypes[sackType.Id] = true
 
 	sackOpenedRemote:FireClient(player, sackType.Id, public)
 	GameEvents.Fire(player, "SackOpened", { TypeId = sackType.Id, Shirts = shirts })

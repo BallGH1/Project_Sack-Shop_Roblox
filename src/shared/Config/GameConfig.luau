@@ -97,9 +97,9 @@ local GameConfig = {
 		RefundRate = 0.5, -- ขายคืนได้เงินกลับกี่ %
 	},
 
-	-- บัญชีทดสอบ (ของคุณ) ได้สิทธิ์พิเศษไว้เทสเกม — ก่อนเปิดเกมจริงควรตั้ง OnlyInStudio = true
+	-- บัญชีทดสอบ (ของคุณ) ได้สิทธิ์พิเศษไว้เทสเกม เกมจริงไม่มีผล (อยากเทสในเกมจริงค่อยตั้ง OnlyInStudio = false ชั่วคราว)
 	Dev = {
-		OnlyInStudio = false, -- true = ใช้ได้เฉพาะตอนเทสใน Studio
+		OnlyInStudio = true, -- true = ใช้ได้เฉพาะตอนเทสใน Studio
 		UserIds = {}, -- ใส่ UserId (ตัวเลข) ปลอดภัยกว่าชื่อ เพราะชื่อเปลี่ยนได้
 		Usernames = { "Ballmuangrod" }, -- ชื่อผู้ใช้ Roblox (ไม่ใช่ชื่อที่แสดง)
 		WalkSpeed = 100, -- วิ่งเร็ว (ปกติ 16) ใส่ 0 = ปิด
