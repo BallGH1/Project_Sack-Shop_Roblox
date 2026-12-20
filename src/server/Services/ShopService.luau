@@ -18,12 +18,15 @@ local Rarities = require(ReplicatedStorage.Shared.Config.Rarities)
 local ShirtRules = require(ReplicatedStorage.Shared.Config.ShirtRules)
 local ShirtTemplates = require(ReplicatedStorage.Shared.Config.ShirtTemplates)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
+local StaffConfig = require(ReplicatedStorage.Shared.Config.StaffConfig)
 local ShirtModel = require(ReplicatedStorage.Shared.Building.ShirtModel)
 local PlacementRules = require(ReplicatedStorage.Shared.Building.PlacementRules)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
 local ShirtGenerator = require(script.Parent.Parent.Modules.ShirtGenerator)
 local Notify = require(script.Parent.Parent.Modules.Notify)
+local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
+local LedgerService = require(script.Parent.LedgerService)
 
 local CONFIG = GameConfig.Shop
 local HANG_GAP = 0.3 -- ระยะจากราวลงมาถึงบ่าเสื้อ (ตะขอไม้แขวน)
@@ -338,6 +341,7 @@ local function handleAction(player: Player, action: any, key: any, a: any, b: an
 		end
 		data.Displayed[key] = { ShirtId = shirtId, Price = price }
 		renderSlot(player, key)
+		GameEvents.Fire(player, "Displayed", { Shirt = data.Shirts[shirtId], Price = price })
 		return true, "วางขาย " .. displayName(data.Shirts[shirtId]) .. " ราคา " .. formatMoney(price)
 	elseif action == "ShowOnly" then
 		if not entry then
@@ -471,7 +475,8 @@ end
 
 -- คิดเงินเสร็จ: ตรวจว่ายังเป็นตัวเดิมอยู่ แล้วลบเสื้อ + ให้เงิน (ไม่มี yield = ขายซ้ำไม่ได้)
 --   payment = เงินที่ลูกค้าจ่ายจริง (หลังต่อราคา / บวกของตรงใจ) ผู้เรียกเป็นคนแจ้งเตือนเจ้าของ
-function ShopService:SellToNPC(player: Player, key: string, shirtId: string, payment: number): boolean
+--   คืน (สำเร็จไหม, เงินที่เข้ากระเป๋าหลังหักส่วนแบ่งพนักงาน)
+function ShopService:SellToNPC(player: Player, key: string, shirtId: string, payment: number, byCashier: boolean?): (boolean, number?)
 	local data = DataService:GetData(player)
 	local entry = data and data.Displayed[key]
 	if not entry or entry.ShirtId ~= shirtId or not data.Shirts[shirtId] then
@@ -481,10 +486,74 @@ function ShopService:SellToNPC(player: Player, key: string, shirtId: string, pay
 	if reserved[player] then
 		reserved[player][key] = nil
 	end
+	local shirt = data.Shirts[shirtId]
 	data.Displayed[key] = nil
 	data.Shirts[shirtId] = nil
 	data.Stats.ShirtsSold += 1
-	DataService:AddMoney(player, payment, "SellToNPC")
+	-- ส่วนแบ่งพนักงาน: หักเฉพาะคนที่ลงมือทำกับเสื้อตัวนี้
+	local cut = 0
+	for roleId, worked in { Cashier = byCashier, Stocker = entry.ByStaff, Cleaner = shirt.CleanedBy } do
+		local role = worked and StaffConfig.Get(roleId)
+		if role then
+			cut += math.floor(payment * role.Cut)
+		end
+	end
+	DataService:AddMoney(player, payment - cut, "SellToNPC")
+	LedgerService:Add(player, "Sold")
+	LedgerService:Add(player, "Money", payment - cut)
+	LedgerService:Add(player, "Cut", cut)
+	GameEvents.Fire(player, "Sold", { Shirt = shirt, Amount = payment - cut })
+	renderSlot(player, key)
+	return true, payment - cut
+end
+
+---------------------------------------------------------------------
+-- API สำหรับพนักงาน (StaffService)
+---------------------------------------------------------------------
+
+function ShopService:IsDisplayed(player: Player, shirtId: string): boolean
+	local data = DataService:GetData(player)
+	return data ~= nil and isShirtDisplayed(data, shirtId)
+end
+
+-- ช่องว่างทั้งหมดในร้าน เรียงจากช่องที่ขายได้แพงสุด
+function ShopService:GetEmptySlots(player: Player): { string }
+	local data = DataService:GetData(player)
+	local plot = PlotService:GetPlot(player)
+	local list = {}
+	if not data or not plot then
+		return list
+	end
+	local bonus = {}
+	for id, entry in data.Furniture do
+		local def = Furniture.Get(entry.Type)
+		for n = 1, if def then def.Slots else 0 do
+			local key = id .. ":" .. n
+			if not data.Displayed[key] and not isReserved(player, key) and getSlotPart(plot, key) then
+				bonus[key] = slotBonus(plot, key)
+				table.insert(list, key)
+			end
+		end
+	end
+	table.sort(list, function(a, b)
+		if bonus[a] ~= bonus[b] then
+			return bonus[a] > bonus[b]
+		end
+		return a < b
+	end)
+	return list
+end
+
+-- คนจัดของแขวนเสื้อขึ้นช่อง คืน false ถ้าช่องไม่ว่างแล้ว หรือเสื้อไม่อยู่ในคลังแล้ว
+function ShopService:StaffHang(player: Player, key: string, shirtId: string, price: number): boolean
+	local data = DataService:GetData(player)
+	if not data or not isValidKey(player, key) or data.Displayed[key] or isReserved(player, key) then
+		return false
+	end
+	if not data.Shirts[shirtId] or isShirtDisplayed(data, shirtId) or not isValidPrice(price) then
+		return false
+	end
+	data.Displayed[key] = { ShirtId = shirtId, Price = price, ByStaff = true }
 	renderSlot(player, key)
 	return true
 end

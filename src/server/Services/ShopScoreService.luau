@@ -14,18 +14,33 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local CustomerConfig = require(ReplicatedStorage.Shared.Config.CustomerConfig)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
+local StaffConfig = require(ReplicatedStorage.Shared.Config.StaffConfig)
 local ShirtTemplates = require(ReplicatedStorage.Shared.Config.ShirtTemplates)
 local ShopScore = require(ReplicatedStorage.Shared.Building.ShopScore)
 local ShopZones = require(script.Parent.Parent.Modules.ShopZones)
 local Notify = require(script.Parent.Parent.Modules.Notify)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
+local LedgerService = require(script.Parent.LedgerService)
 
 local SCORE = CustomerConfig.Score
 
 local ShopScoreService = {}
 
 type Event = { At: number, Kind: string }
+
+-- ยิงครั้งแรกที่ร้านถึงดาวใหม่ (RushService แจกช่วงคนแห่)
+local starGained = Instance.new("BindableEvent")
+ShopScoreService.StarGained = starGained.Event
+
+local function findAd(id: string): any
+	for _, ad in StaffConfig.Ads do
+		if ad.Id == id then
+			return ad
+		end
+	end
+	return nil
+end
 
 local reports: { [Player]: any } = {}
 local events: { [Player]: { Event } } = {}
@@ -91,10 +106,14 @@ local function compute(player: Player)
 		FullRacks = if slots > 0 then SCORE.FullRacks * math.min(used / slots, 1) else 0,
 	}
 	local total = points.Beauty + points.Service + points.Variety + points.FullRacks
+	-- โฆษณาเพิ่มแค่โอกาสคนเดินเข้า ไม่เพิ่มดาว
+	local ad = if data.Ad.EndsAt > os.time() then findAd(data.Ad.Id) else nil
+	local boosted = math.min(total + (if ad then ad.Points else 0), 100)
 	return {
 		Score = total,
+		AdPoints = boosted - total,
 		Stars = ShopScore.StarsOf(total),
-		Chance = ShopScore.EnterChance(total),
+		Chance = ShopScore.EnterChance(boosted),
 		Points = points,
 		Beauty = math.round(beauty),
 		TidyBonus = SCORE.TidyBonus * tidy,
@@ -121,6 +140,7 @@ local function refresh(player: Player)
 	local data = DataService:GetData(player)
 	if data and report.Stars > data.BestStars then
 		data.BestStars = report.Stars -- แจ้งเฉพาะครั้งแรกที่ถึงดาวนั้น (เฟส 3 ใช้แจกช่วงคนแห่)
+		starGained:Fire(player, report.Stars)
 		Notify(player, ("ร้านขึ้นเป็น %d ดาวแล้ว! %s"):format(report.Stars, CustomerConfig.Stars[report.Stars].Unlock), "success")
 	end
 	player:SetAttribute("ShopStars", report.Stars)
@@ -157,6 +177,7 @@ function ShopScoreService:Record(player: Player, kind: string)
 		events[player] = list
 	end
 	table.insert(list, { At = os.clock(), Kind = kind })
+	LedgerService:Add(player, if CustomerConfig.Reasons[kind] then "Lost_" .. kind else kind)
 end
 
 local function countEvents(player: Player): { [string]: number }

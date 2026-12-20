@@ -56,6 +56,12 @@
         "HaggleAction": {
           "$className": "RemoteFunction"
         },
+        "AwaySummary": {
+          "$className": "RemoteEvent"
+        },
+        "ManageAction": {
+          "$className": "RemoteFunction"
+        },
         "SaveSettings": {
           "$className": "RemoteEvent"
         }

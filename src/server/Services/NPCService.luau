@@ -23,21 +23,23 @@
 --   เคาน์เตอร์ดีขึ้น = ลูกค้าพร้อมกันได้มากขึ้น (MaxCustomers) และรอได้นานขึ้น (Patience)
 
 local Players = game:GetService("Players")
-local PathfindingService = game:GetService("PathfindingService")
-local PhysicsService = game:GetService("PhysicsService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
-local RunService = game:GetService("RunService")
 
 local CustomerConfig = require(ReplicatedStorage.Shared.Config.CustomerConfig)
 local Rarities = require(ReplicatedStorage.Shared.Config.Rarities)
 local ShirtCategories = require(ReplicatedStorage.Shared.Config.ShirtCategories)
+local StaffConfig = require(ReplicatedStorage.Shared.Config.StaffConfig)
 local ShirtTemplates = require(ReplicatedStorage.Shared.Config.ShirtTemplates)
 local ShopGrid = require(ReplicatedStorage.Shared.Building.ShopGrid)
 local PlotService = require(script.Parent.PlotService)
 local ShopService = require(script.Parent.ShopService)
 local ShopScoreService = require(script.Parent.ShopScoreService)
 local TrendService = require(script.Parent.TrendService)
+local RushService = require(script.Parent.RushService)
+local LedgerService = require(script.Parent.LedgerService)
+local DataService = require(script.Parent.DataService)
 local Notify = require(script.Parent.Parent.Modules.Notify)
+local NpcKit = require(script.Parent.Parent.Modules.NpcKit)
 
 local PASSER = CustomerConfig.Passer
 local REGISTER_DISTANCE = 9
@@ -45,44 +47,10 @@ local REGISTER_DISTANCE = 9
 local NPCService = {}
 
 local rng = Random.new()
-local npcFolder: Folder
 local haggleRemote: RemoteEvent
-local CUSTOMER_GROUP = "Customers" -- ลูกค้าเดินทะลุกันเองได้ (ไม่ดันกันที่คิวจนติดหรือกระเด็น)
 local customers: { [Player]: { [Model]: boolean } } = {} -- ทุกคนหน้าร้านและในร้าน
 local inside: { [Player]: { [Model]: boolean } } = {} -- เฉพาะคนที่เข้าร้านแล้ว
 local nextPasser: { [Player]: number } = {}
-
-local SKIN_COLORS = {
-	Color3.fromRGB(255, 220, 190),
-	Color3.fromRGB(234, 190, 150),
-	Color3.fromRGB(200, 150, 110),
-	Color3.fromRGB(150, 105, 75),
-	Color3.fromRGB(105, 70, 50),
-}
-local SHIRT_COLORS = {
-	Color3.fromRGB(200, 60, 60),
-	Color3.fromRGB(60, 110, 200),
-	Color3.fromRGB(240, 240, 235),
-	Color3.fromRGB(40, 40, 45),
-	Color3.fromRGB(90, 160, 90),
-	Color3.fromRGB(240, 190, 60),
-	Color3.fromRGB(150, 90, 180),
-}
-local PANTS_COLORS = {
-	Color3.fromRGB(50, 60, 90),
-	Color3.fromRGB(35, 35, 40),
-	Color3.fromRGB(110, 95, 75),
-	Color3.fromRGB(80, 80, 85),
-}
-
-local HAIR_COLORS = {
-	Color3.fromRGB(28, 22, 20),
-	Color3.fromRGB(66, 42, 28),
-	Color3.fromRGB(122, 78, 44),
-	Color3.fromRGB(196, 150, 84),
-	Color3.fromRGB(120, 120, 126),
-	Color3.fromRGB(150, 60, 48),
-}
 
 ---------------------------------------------------------------------
 -- Buy decision
@@ -134,209 +102,15 @@ local function pick<T>(list: { T }): T
 	return list[rng:NextInteger(1, #list)]
 end
 
-local LEG_PARTS = { UpperLeg = true, LowerLeg = true, Foot = true, LowerTorso = true }
-
--- ตัวต้นแบบสร้างครั้งเดียว แล้ว clone มาเปลี่ยนสี (คนเดินผ่านเยอะ สร้างใหม่ทุกคนจะหนัก)
-local template: Model? = nil
-local function getTemplate(): Model?
-	if template then
-		return template
-	end
-	local ok, npc = pcall(function()
-		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
-	end)
-	if not ok or not npc then
-		warn("[NPCService] สร้าง NPC ไม่สำเร็จ: " .. tostring(npc))
-		return nil
-	end
-	npc.Name = "Customer"
-	for _, d in npc:GetDescendants() do
-		if d:IsA("BasePart") then
-			d.CollisionGroup = CUSTOMER_GROUP
-		elseif d:IsA("LocalScript") or d:IsA("BodyColors") then
-			d:Destroy() -- Animate เป็น LocalScript ไม่ทำงานบน NPC (เล่นท่าเดินเองใน startAnimations)
-		end
-	end
-	local humanoid = npc:FindFirstChildOfClass("Humanoid")
-	if humanoid then
-		humanoid.WalkSpeed = PASSER.WalkSpeed
-		humanoid.DisplayDistanceType = Enum.HumanoidDisplayDistanceType.None
-		humanoid.HealthDisplayType = Enum.HumanoidHealthDisplayType.AlwaysOff
-		for _, state in { "Climbing", "Swimming", "FallingDown", "Ragdoll", "Seated", "Jumping" } do
-			humanoid:SetStateEnabled((Enum.HumanoidStateType :: any)[state], false)
-		end
-	end
-
-	-- เหนือหัว: ฟองคำพูด + ป้ายบอกว่าหาอะไรอยู่ (เรียงกันเองจากล่างขึ้นบน ไม่ทับกัน)
-	local head = npc:FindFirstChild("Head")
-	if head then
-		local gui = Instance.new("BillboardGui")
-		gui.Name = "Overhead"
-		gui.Size = UDim2.fromOffset(230, 112)
-		gui.SizeOffset = Vector2.new(0, 0.5)
-		gui.StudsOffset = Vector3.new(0, 1.3, 0)
-		gui.MaxDistance = 70
-		gui.LightInfluence = 0
-		gui.Parent = head
-		local list = Instance.new("UIListLayout")
-		list.HorizontalAlignment = Enum.HorizontalAlignment.Center
-		list.VerticalAlignment = Enum.VerticalAlignment.Bottom
-		list.Padding = UDim.new(0, 4)
-		list.SortOrder = Enum.SortOrder.LayoutOrder
-		list.Parent = gui
-
-		local function pill(name: string, order: number, height: number, textSize: number, back: Color3, color: Color3)
-			local label = Instance.new("TextLabel")
-			label.Name = name
-			label.LayoutOrder = order
-			label.AutomaticSize = Enum.AutomaticSize.X
-			label.Size = UDim2.fromOffset(0, height)
-			label.BackgroundColor3 = back
-			label.TextColor3 = color
-			label.Font = Enum.Font.GothamBold
-			label.TextSize = textSize
-			label.Visible = false
-			label.Parent = gui
-			local corner = Instance.new("UICorner")
-			corner.CornerRadius = UDim.new(0, 12)
-			corner.Parent = label
-			local padding = Instance.new("UIPadding")
-			padding.PaddingLeft = UDim.new(0, 10)
-			padding.PaddingRight = UDim.new(0, 10)
-			padding.Parent = label
-		end
-		pill("Bubble", 1, 34, 17, Color3.new(1, 1, 1), Color3.fromRGB(30, 30, 30))
-		pill("Kind", 2, 24, 14, Color3.fromRGB(255, 200, 64), Color3.fromRGB(30, 24, 18))
-		pill("Want", 3, 24, 14, Color3.fromRGB(33, 28, 25), Color3.fromRGB(247, 239, 225))
-	end
-	template = npc
-	return npc
-end
-
--- ผม/หมวกง่าย ๆ ให้คนเดินผ่านไม่หน้าตาเหมือนกันหมด
-local function addHair(npc: Model)
-	local head = npc:FindFirstChild("Head") :: BasePart?
-	if not head then
-		return
-	end
-	local function attach(shape: Enum.PartType, size: Vector3, offset: CFrame, color: Color3)
-		local part = Instance.new("Part")
-		part.Name = "Hair"
-		part.Shape = shape
-		part.Size = size
-		part.Color = color
-		part.Material = Enum.Material.SmoothPlastic
-		part.CanCollide = false
-		part.CanQuery = false
-		part.CanTouch = false
-		part.Massless = true
-		part.CFrame = head.CFrame * offset
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = head
-		weld.Part1 = part
-		weld.Parent = part
-		part.Parent = npc
-	end
-	local s = head.Size
-	local style = rng:NextInteger(1, 4)
-	if style <= 2 then
-		-- ผมสั้น / ผมยาวประบ่า
-		local color = pick(HAIR_COLORS)
-		attach(Enum.PartType.Block, Vector3.new(s.X * 0.96, s.Y * 0.34, s.Z * 1.02), CFrame.new(0, s.Y * 0.4, 0.03), color)
-		attach(Enum.PartType.Block, Vector3.new(s.X * 0.96, s.Y * (if style == 1 then 0.5 else 1.05), s.Z * 0.35), CFrame.new(0, if style == 1 then s.Y * 0.08 else -s.Y * 0.16, s.Z * 0.39), color)
-	elseif style == 3 then
-		-- หมวกแก๊ป
-		local color = pick(SHIRT_COLORS)
-		attach(Enum.PartType.Block, Vector3.new(s.X * 0.98, s.Y * 0.36, s.Z * 1.04), CFrame.new(0, s.Y * 0.4, 0), color)
-		attach(Enum.PartType.Block, Vector3.new(s.X * 0.9, 0.1, s.Z * 0.6), CFrame.new(0, s.Y * 0.26, -s.Z * 0.72), color:Lerp(Color3.new(0, 0, 0), 0.25))
-	else
-		-- ผมมวย
-		local color = pick(HAIR_COLORS)
-		attach(Enum.PartType.Block, Vector3.new(s.X * 0.96, s.Y * 0.34, s.Z * 1.02), CFrame.new(0, s.Y * 0.4, 0.03), color)
-		attach(Enum.PartType.Ball, Vector3.one * s.Y * 0.5, CFrame.new(0, s.Y * 0.62, s.Z * 0.3), color)
-	end
-end
-
 local function createCustomer(kind): Model?
-	local source = getTemplate()
-	if not source then
-		return nil
-	end
-	local npc = source:Clone()
-	local skin, shirt, pants = pick(SKIN_COLORS), pick(SHIRT_COLORS), pick(PANTS_COLORS)
-	for _, d in npc:GetChildren() do
-		if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
-			local limb = d.Name:gsub("^Left", ""):gsub("^Right", "")
-			d.Color = if LEG_PARTS[limb] then pants elseif limb == "UpperTorso" or limb == "UpperArm" then shirt else skin
-		end
-	end
-	addHair(npc)
-	if kind.Name then
-		local head = npc:FindFirstChild("Head")
-		local label = head and head:FindFirstChild("Overhead") and (head :: any).Overhead.Kind
-		if label then
-			label.Text = kind.Icon .. " " .. kind.Name
-			label.BackgroundColor3 = kind.Color
-			label.Visible = true
-		end
-	end
-	return npc
+	return NpcKit.Create({
+		Label = if kind.Name then kind.Icon .. " " .. kind.Name else nil,
+		LabelColor = kind.Color,
+	})
 end
 
--- ท่าเดิน/ยืนมาตรฐานของ Roblox เล่นจาก server (สลับตามความเร็วจริง)
-local idleAnimation = Instance.new("Animation")
-idleAnimation.AnimationId = "rbxassetid://507766388"
-local walkAnimation = Instance.new("Animation")
-walkAnimation.AnimationId = "rbxassetid://507777826"
-
-local function startAnimations(npc: Model)
-	local humanoid = npc:FindFirstChildOfClass("Humanoid")
-	if not humanoid then
-		return
-	end
-	local animator = humanoid:FindFirstChildOfClass("Animator") or Instance.new("Animator", humanoid)
-	local ok, idle, walk = pcall(function()
-		return animator:LoadAnimation(idleAnimation), animator:LoadAnimation(walkAnimation)
-	end)
-	if not ok then
-		return
-	end
-	idle.Priority = Enum.AnimationPriority.Idle
-	idle.Looped = true
-	walk.Priority = Enum.AnimationPriority.Movement
-	walk.Looped = true
-	idle:Play()
-	humanoid.Running:Connect(function(speed)
-		if speed > 1 then
-			if not walk.IsPlaying then
-				walk:Play(0.15)
-			end
-			walk:AdjustSpeed(speed / 12)
-		elseif walk.IsPlaying then
-			walk:Stop(0.15)
-		end
-	end)
-end
-
-local function overhead(npc: Model, name: string): TextLabel?
-	local head = npc:FindFirstChild("Head")
-	local gui = head and head:FindFirstChild("Overhead")
-	return gui and gui:FindFirstChild(name) :: TextLabel?
-end
-
-local function say(npc: Model, text: string, duration: number?)
-	local label = overhead(npc, "Bubble")
-	if not label then
-		return
-	end
-	label.Text = text
-	label.Visible = true
-	task.delay(duration or 2.5, function()
-		if label.Parent and label.Text == text then
-			label.Visible = false
-		end
-	end)
-end
+local overhead, say = NpcKit.Overhead, NpcKit.Say
+local walkTo, walkPath, faceTowards = NpcKit.WalkTo, NpcKit.WalkPath, NpcKit.Face
 
 -- ป้ายบอกว่ามาหาอะไร (ขึ้นตอนเลี้ยวเข้าร้าน)
 local function showWant(npc: Model, kind, want: string?)
@@ -360,74 +134,6 @@ local function hideWant(npc: Model)
 	local label = overhead(npc, "Want")
 	if label then
 		label.Visible = false
-	end
-end
-
--- เดินไปที่จุดหมาย เช็กทุกเฟรม
---   passing = จุดระหว่างทาง: เข้าใกล้พอก็ไปจุดต่อไปเลย ไม่รอ MoveToFinished (รอแล้วลูกค้าจะยืนชะงักทุกจุด)
---   ไม่ขยับเข้าใกล้เลยเกิน STUCK_TIME วินาที วาร์ปไปเลย (กันลูกค้าค้างกลางทาง)
-local PASS_RADIUS = 1
-local STUCK_TIME = 3
-local MOVE_REFRESH = 4 -- MoveTo หมดเวลาเองที่ 8 วินาที ต้องสั่งซ้ำก่อน
-
-local function walkTo(npc: Model, target: Vector3, passing: boolean?)
-	local humanoid = npc:FindFirstChildOfClass("Humanoid")
-	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not humanoid or not root then
-		return
-	end
-	local best, stuckFor, sinceMove = math.huge, 0, math.huge
-	local arrived = false -- จุดสุดท้าย: Humanoid หยุดเองก่อนถึงจุดพอดีเล็กน้อย ต้องถามจากมัน
-	local connection = humanoid.MoveToFinished:Connect(function(success)
-		arrived = arrived or success
-	end)
-	while npc.Parent and not arrived do
-		local offset = target - root.Position
-		local distance = Vector3.new(offset.X, 0, offset.Z).Magnitude
-		if passing and distance <= PASS_RADIUS then
-			break
-		end
-		if distance < best - 0.1 then
-			best, stuckFor = distance, 0
-		elseif stuckFor > STUCK_TIME then
-			npc:PivotTo(root.CFrame.Rotation + target + Vector3.new(0, 3, 0))
-			root.AssemblyLinearVelocity = Vector3.zero
-			root.AssemblyAngularVelocity = Vector3.zero
-			break
-		end
-		if sinceMove >= MOVE_REFRESH then
-			humanoid:MoveTo(target)
-			sinceMove = 0
-		end
-		local dt = RunService.Heartbeat:Wait()
-		stuckFor += dt
-		sinceMove += dt
-	end
-	connection:Disconnect()
-end
-
--- เดินแบบหาทางอ้อมของที่ขวาง (ของตกแต่งที่ผู้เล่นวางเอง) ถ้าหาทางไม่ได้เดินตรง ๆ
-local function walkPath(npc: Model, target: Vector3)
-	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not root or not npc.Parent then
-		return
-	end
-	local path = PathfindingService:CreatePath({
-		AgentRadius = 1.4, -- 1.6 เดินผ่านประตูกว้าง 5 ไม่ได้ (navmesh ปัดขนาด) · 1.4 ผ่านช่องกว้าง ≥ 4 (วัดแล้ว)
-		AgentHeight = 5,
-		AgentCanJump = false,
-		WaypointSpacing = math.huge, -- เอาเฉพาะจุดที่ต้องเลี้ยว
-	})
-	local ok = pcall(function()
-		path:ComputeAsync(root.Position, target)
-	end)
-	if ok and path.Status == Enum.PathStatus.Success then
-		local waypoints = path:GetWaypoints()
-		for i = 2, #waypoints do -- จุดแรกคือที่ยืนอยู่แล้ว
-			walkTo(npc, waypoints[i].Position, i < #waypoints)
-		end
-	else
-		walkTo(npc, target)
 	end
 end
 
@@ -468,6 +174,7 @@ type QueueEntry = {
 	Arrived: boolean, -- ยืนถึงหน้าเคาน์เตอร์แล้ว
 	Paid: boolean,
 	Refused: boolean, -- คุยราคาไม่ลงตัว ไม่ซื้อแล้ว
+	WaitingSince: number?, -- เวลาที่เริ่มยืนรอ
 	ServedAt: number?, -- เวลาที่เจ้าของเริ่มคุยด้วย (หยุดนับเวลารอ)
 	HoldUntil: number, -- กำลังคุยราคาอยู่ ยังไม่หมดความอดทนก่อนเวลานี้
 }
@@ -625,39 +332,17 @@ local function dropHeldShirt(npc: Model)
 	end
 end
 
--- ค่อย ๆ หันไปทางเป้าหมาย (หันทันทีดูกระตุก)
-local TURN_TIME = 0.25
-
-local function faceTowards(npc: Model, target: Vector3)
-	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if not root then
-		return
-	end
-	local flat = Vector3.new(target.X - root.Position.X, 0, target.Z - root.Position.Z)
-	if flat.Magnitude < 0.1 then
-		return
-	end
-	local from, goal = root.CFrame.Rotation, CFrame.lookAt(Vector3.zero, flat)
-	if from.LookVector:Dot(goal.LookVector) > 0.995 then
-		return
-	end
-	local elapsed = 0
-	while elapsed < TURN_TIME and npc.Parent do
-		elapsed += RunService.Heartbeat:Wait()
-		root.CFrame = from:Lerp(goal, math.min(elapsed / TURN_TIME, 1)) + root.Position
-	end
-end
-
--- รับเงินลูกค้าคนนี้ที่ราคาตกลงรวม deal (ก่อนบวกส่วนเพิ่ม)
-local function settle(player: Player, entry: QueueEntry, deal: number): boolean
+-- รับเงินลูกค้าคนนี้ที่ราคาตกลงรวม deal (ก่อนบวกส่วนเพิ่ม) byCashier = แคชเชียร์คิดให้ (หักส่วนแบ่ง ไม่มีทิป)
+local function settle(player: Player, entry: QueueEntry, deal: number, byCashier: boolean?): boolean
 	local ratio = deal / entry.Total
 	local sold, sum, extra = 0, 0, 0
 	local matched, trendy = false, false
 	for _, item in entry.Items do
 		local pay = payFor(item, ratio)
-		if ShopService:SellToNPC(player, item.Key, item.ShirtId, pay) then
+		local ok, net = ShopService:SellToNPC(player, item.Key, item.ShirtId, pay, byCashier)
+		if ok then
 			sold += 1
-			sum += pay
+			sum += net or pay
 			extra += pay - math.round(item.Price * ratio)
 			matched = matched or item.Matched
 			trendy = trendy or item.Trendy
@@ -671,6 +356,15 @@ local function settle(player: Player, entry: QueueEntry, deal: number): boolean
 		if extra > 0 then
 			local why = if matched and trendy then "ตรงใจ + เทรนด์" elseif trendy then "เทรนด์" else "ตรงใจ"
 			text ..= (" (%s +%s)"):format(why, formatMoney(extra))
+		end
+		-- เจ้าของมาคิดเงินเองไว ๆ ลูกค้าให้ทิป
+		local waited = if entry.WaitingSince then (entry.ServedAt or os.clock()) - entry.WaitingSince else math.huge
+		local tip = if byCashier or waited > CustomerConfig.Score.ServiceFastTime then 0 else math.floor(sum * StaffConfig.TipRate)
+		if tip > 0 then
+			DataService:AddMoney(player, tip, "Tip")
+			LedgerService:Add(player, "Tips", tip)
+			LedgerService:Add(player, "Money", tip)
+			text ..= " ทิป +" .. formatMoney(tip)
 		end
 		Notify(player, text, "success")
 		ShopScoreService:Record(player, "Bought")
@@ -785,7 +479,7 @@ end
 
 -- คิดเงินลูกค้าคนแรกในคิว
 --   เจ้าของกดปุ่มเอง: ถ้าลูกค้ากำลังต่อราคา จะเปิดหน้าต่างคุยราคาให้ก่อน
---   auto = true (พนักงานแคชเชียร์ในเฟส 3): รับราคาที่ลูกค้าเสนอเลย
+--   auto = true (แคชเชียร์ ดู StaffService): รับราคาที่ลูกค้าเสนอเลย
 function NPCService:CheckoutNext(player: Player, auto: boolean?): boolean
 	local queue = queues[player]
 	local first = queue and queue[1]
@@ -798,7 +492,14 @@ function NPCService:CheckoutNext(player: Player, auto: boolean?): boolean
 		haggleRemote:FireClient(player, haggleView(first))
 		return false
 	end
-	return settle(player, first, if first.Haggle then first.Haggle.Offer else first.Total)
+	return settle(player, first, if first.Haggle then first.Haggle.Offer else first.Total, auto)
+end
+
+-- มีลูกค้ายืนรอคิดเงินอยู่ และเจ้าของไม่ได้กำลังคุยราคาด้วยไหม (แคชเชียร์ถามก่อนลงมือ)
+function NPCService:NeedsCashier(player: Player): boolean
+	local queue = queues[player]
+	local first = queue and queue[1]
+	return first ~= nil and first.Arrived and not first.Paid and not first.Refused and os.clock() >= first.HoldUntil
 end
 
 local function ownerNearby(player: Player, plot: Model): boolean
@@ -850,6 +551,7 @@ local function waitForCheckout(player: Player, plot: Model, npc: Model, entry: Q
 				faceTowards(npc, register.Position)
 			end
 			waitingSince = waitingSince or os.clock()
+			entry.WaitingSince = waitingSince
 		end
 		if position == 1 and not entry.Arrived then
 			entry.Arrived = true
@@ -1113,7 +815,11 @@ local function countKeys(set: { [any]: any }?): number
 end
 
 local function roomInShop(player: Player, plot: Model): boolean
-	return countKeys(inside[player]) < counterStat(plot, "MaxCustomers", CustomerConfig.Visit.MaxPerShop)
+	local limit = counterStat(plot, "MaxCustomers", CustomerConfig.Visit.MaxPerShop)
+	if RushService:IsActive(player) then
+		limit += StaffConfig.Rush.ExtraCustomers
+	end
+	return countKeys(inside[player]) < limit
 end
 
 -- มีใครเห็นทางเท้าหน้าร้านนี้ไหม
@@ -1146,7 +852,13 @@ local function runPasser(player: Player, plot: Model)
 
 	local kind = rollKind(ShopScoreService:GetStars(player))
 	local want = rollWant(kind)
-	local interested = rng:NextNumber() < ShopScoreService:GetChance(player)
+	local chance = ShopScoreService:GetChance(player)
+	if player:GetAttribute("ShopClosed") then
+		chance = 0
+	elseif RushService:IsActive(player) then
+		chance = math.min(chance * StaffConfig.Rush.ChanceBoost, StaffConfig.Rush.ChanceCap)
+	end
+	local interested = rng:NextNumber() < chance
 	local decideX = rng:NextNumber(PASSER.DecideX[1], PASSER.DecideX[2])
 	local visible = someoneNear(plot)
 	if not visible then
@@ -1168,15 +880,7 @@ local function runPasser(player: Player, plot: Model)
 	end
 
 	local x = if visible then PASSER.StartX * side else decideX
-	npc:PivotTo(CFrame.lookAt(onSidewalk(x), onSidewalk(x - side)) + Vector3.new(0, 3, 0))
-	npc.Parent = npcFolder
-	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
-	if root then
-		pcall(function()
-			root:SetNetworkOwner(nil) -- ให้ server คุมการเดิน
-		end)
-	end
-	startAnimations(npc)
+	NpcKit.Spawn(npc, onSidewalk(x), onSidewalk(x - side))
 
 	-- เดินตรงไปตามทางเท้า (แบ่งช่วงเพื่อเช็กว่าร้านยังอยู่ เดินผ่านรอยต่อโดยไม่หยุด)
 	local function strollTo(targetX: number)
@@ -1242,7 +946,8 @@ local function update()
 		elseif not nextPasser[player] then
 			nextPasser[player] = now + rng:NextNumber(2, 4)
 		elseif now >= nextPasser[player] then
-			nextPasser[player] = now + rng:NextNumber(PASSER.IntervalMin, PASSER.IntervalMax)
+			local pace = if RushService:IsActive(player) then StaffConfig.Rush.PasserSpeed else 1
+			nextPasser[player] = now + rng:NextNumber(PASSER.IntervalMin, PASSER.IntervalMax) / pace
 			if countKeys(customers[player]) - countKeys(inside[player]) < PASSER.MaxPerShop then
 				task.spawn(runPasser, player, plot)
 			end
@@ -1274,16 +979,7 @@ end
 ---------------------------------------------------------------------
 
 function NPCService:Init()
-	PhysicsService:RegisterCollisionGroup(CUSTOMER_GROUP)
-	PhysicsService:CollisionGroupSetCollidable(CUSTOMER_GROUP, CUSTOMER_GROUP, false)
-	-- เผื่อ copy โฟลเดอร์นี้มาจากตอนกด Play → ทิ้งของเก่า ระบบสร้างใหม่เอง
-	local stale = workspace:FindFirstChild("NPCs")
-	if stale then
-		stale:Destroy()
-	end
-	npcFolder = Instance.new("Folder")
-	npcFolder.Name = "NPCs"
-	npcFolder.Parent = workspace
+	NpcKit.Init()
 
 	local remotes = ReplicatedStorage.Remotes
 	local function ensure(className: string, name: string): any

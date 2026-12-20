@@ -10,6 +10,7 @@ local LOAD_ORDER = {
 	"PlotService",
 	"DevService", -- บัญชีทดสอบ: วิ่งเร็ว + เงินเยอะ
 	"SackService",
+	"LedgerService", -- จดว่าร้านขายได้เท่าไหร่ ใครทำอะไร ลูกค้าหายเพราะอะไร
 	"WorldService", -- ต้องอยู่หลัง Plot/Sack (สร้างเมืองรอบร้านและโรงงาน)
 	"InventoryService",
 	"SackOpenService",
@@ -20,7 +21,10 @@ local LOAD_ORDER = {
 	"SewService", -- ร้านเย็บผ้า: ซ่อมรอยขาด/ผ้ายืดด้วยมินิเกม
 	"TrendService", -- เทรนด์ของเมือง (หมวดเสื้อขายดี)
 	"ShopScoreService", -- ความน่าเข้า ดาวร้าน และเหตุผลที่ลูกค้าหาย
+	"RushService", -- ช่วงคนแห่ (แจกฟรีเป็นครั้งคราว)
 	"NPCService", -- คนเดินผ่าน ลูกค้า คิดเงิน ต่อราคา
+	"StaffService", -- พนักงานที่เดินทำงานในร้าน
+	"ManageService", -- จ้างคน โฆษณา ป้ายเปิดปิดร้าน สรุปยอด
 	"VehicleService", -- ซาเล้งขนกระสอบ (หลัง SackService และ NPCService: ใช้ collision group ของลูกค้า)
 }
 

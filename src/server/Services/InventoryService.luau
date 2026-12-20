@@ -7,6 +7,8 @@ local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local DataService = require(script.Parent.DataService)
 local ShirtGenerator = require(script.Parent.Parent.Modules.ShirtGenerator)
+local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
+local ShirtRules = require(ReplicatedStorage.Shared.Config.ShirtRules)
 
 local InventoryService = {}
 
@@ -46,6 +48,28 @@ function InventoryService:HasSpaceFor(player: Player, amount: number): boolean
 	return self:GetShirtCount(player) + amount <= self:GetCapacity(player)
 end
 
+-- จดลงอัลบั้ม: ช่องธรรมดา (เคยได้แบบนี้) ช่องสภาพดี (90% ขึ้นไป รวมที่ซักหรือเย็บจนถึง) ช่องป้ายทอง
+function InventoryService:RecordAlbum(player: Player, shirt)
+	local data = DataService:GetData(player)
+	if not data then
+		return
+	end
+	local page = data.Album[shirt.TemplateId]
+	if not page then
+		page = {}
+		data.Album[shirt.TemplateId] = page
+	end
+	local isNew = not data.Collection[shirt.TemplateId]
+	data.Collection[shirt.TemplateId] = true
+	local fine = shirt.Condition >= ShirtRules.FineCondition and not page.Fine
+	local gold = shirt.Gold == true and not page.Gold
+	page.Fine = page.Fine or fine or nil
+	page.Gold = page.Gold or gold or nil
+	if isNew or fine or gold then
+		GameEvents.Fire(player, "AlbumNew", { TemplateId = shirt.TemplateId, New = isNew, Fine = fine, Gold = gold })
+	end
+end
+
 -- เพิ่มเสื้อเข้าคลัง + บันทึก Collection คืนรายการแบบ public
 function InventoryService:AddShirts(player: Player, shirts: { ShirtGenerator.Shirt }): { ShirtGenerator.PublicShirt }
 	local data = DataService:GetData(player)
@@ -53,7 +77,7 @@ function InventoryService:AddShirts(player: Player, shirts: { ShirtGenerator.Shi
 	local public = {}
 	for _, shirt in shirts do
 		data.Shirts[shirt.Id] = shirt
-		data.Collection[shirt.TemplateId] = true
+		self:RecordAlbum(player, shirt)
 		table.insert(public, ShirtGenerator.ToPublic(shirt))
 	end
 	return public
@@ -96,6 +120,7 @@ function InventoryService:Start()
 			Shirts = self:GetPublicInventory(player),
 			Capacity = self:GetCapacity(player),
 			Collection = collection,
+			Album = if data then data.Album else {},
 		}
 	end
 

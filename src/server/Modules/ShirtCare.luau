@@ -64,14 +64,7 @@ end
 
 -- ซักผ้า: เอาคราบออก
 function ShirtCare.Wash(shirt): (number, number)
-	-- ซ่อมที่ร้านเย็บผ้า: เอารอยขาด/ผ้ายืดออก สภาพดีขึ้นตามคุณภาพการเย็บ (quality 0..1)
-function ShirtCare.Sew(shirt, defectId: string, maxGain: number, quality: number): (number, number)
-	local config = GameConfig.Tailor
-	local factor = config.MinQuality + (1 - config.MinQuality) * math.clamp(quality, 0, 1)
-	return ShirtCare.RemoveDefect(shirt, defectId, math.round(maxGain * factor))
-end
-
-return ShirtCare.RemoveDefect(shirt, "stain", GameConfig.Laundry.ConditionGain)
+	return ShirtCare.RemoveDefect(shirt, "stain", GameConfig.Laundry.ConditionGain)
 end
 
 -- ซ่อมที่ร้านเย็บผ้า: เอารอยขาด/ผ้ายืดออก สภาพดีขึ้นตามคุณภาพการเย็บ (quality 0..1)

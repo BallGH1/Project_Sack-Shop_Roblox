@@ -15,6 +15,8 @@ export type ConditionTier = {
 
 local ShirtRules = {}
 
+ShirtRules.FineCondition = 90 -- สภาพตั้งแต่นี้ขึ้นไปได้ช่อง "สภาพดี" ในอัลบั้ม
+
 -- ชนิดตำหนิ (ข้อ 6 ของ GDD: ตำหนิแต่ละชนิดซ่อมด้วยเครื่องคนละแบบ)
 -- Enabled = false → ไม่สุ่มให้เสื้อใหม่ (เก็บโค้ด/รูปไว้ เปิดกลับได้ทีหลัง)
 ShirtRules.Defects = {
@@ -122,6 +124,22 @@ function ShirtRules.KnownRange(shirt: any): (number, number)
 	local low = math.clamp(shirt.KnownMin or shirt.PriceMin, shirt.PriceMin, shirt.PriceMax)
 	local high = math.clamp(shirt.KnownMax or shirt.PriceMax, low, shirt.PriceMax)
 	return low, high
+end
+
+-- มูลค่าที่เดาได้ตอนนี้ (กลางช่วงที่รู้)
+function ShirtRules.Estimate(shirt: any): number
+	if shirt.IsGraded and shirt.TrueValue then
+		return shirt.TrueValue
+	end
+	local low, high = ShirtRules.KnownRange(shirt)
+	return (low + high) / 2
+end
+
+-- ราคาสำเร็จรูป = มูลค่าที่เดา x ratio ปัดเป็นเลขสวย ๆ (ปุ่มถูก กลาง แพง และคนจัดของใช้อันเดียวกัน)
+function ShirtRules.QuickPrice(shirt: any, ratio: number): number
+	local price = ShirtRules.Estimate(shirt) * ratio
+	local step = if price < 100 then 1 elseif price < 1000 then 5 elseif price < 10000 then 50 else 100
+	return math.max(1, math.round(price / step) * step)
 end
 
 -- ระดับคำบ่น { ratio ต่ำสุด, ratio สูงสุด } ตรงกับ reactionText ใน NPCService

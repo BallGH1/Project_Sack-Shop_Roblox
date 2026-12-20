@@ -17,6 +17,7 @@ local UIIcons: { [string]: Icon } = {
 	CatDecor = { Id = 0, Emoji = "🌿", File = "cat_decor" },
 	CatStorage = { Id = 0, Emoji = "📦", File = "cat_storage" },
 	Saleng = { Id = 0, Emoji = "🛺", File = "hud_saleng" }, -- ปุ่มเรียกซาเล้ง ยังไม่มีไฟล์รูป
+	Manage = { Id = 0, Emoji = "🧑‍💼", File = "hud_manage" }, -- ยังไม่มีไฟล์รูป
 	CatMachines = { Id = 0, Emoji = "🧼", File = "cat_machines" },
 	Sound = { Id = 0, Emoji = "🎵", File = "hud_sound" }, -- ปุ่มตั้งค่าเสียง (MenuController) ยังไม่มีไฟล์รูป
 }

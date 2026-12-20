@@ -16,6 +16,7 @@ local player = Players.LocalPlayer
 local gui: ScreenGui
 local column: Frame
 local grid: Frame
+local tileLayout: UIGridLayout
 local TILE_SIZE = 92
 local moneyLabel: TextLabel
 local displayedMoney = 0
@@ -137,6 +138,11 @@ local function layoutForInput()
 	local touch = isTouch()
 	column.AnchorPoint = Vector2.new(0, if touch then 0 else 0.5)
 	column.Position = if touch then UDim2.new(0, 14, 0, 4) else UDim2.new(0, 14, 0.5, 0)
+	-- จอสัมผัสเตี้ย: เรียงปุ่ม 3 คอลัมน์ แถบจะได้ไม่ยาวลงไปทับปุ่มเดิน
+	if grid then
+		local columns = if touch then 3 else 2
+		grid.Size = UDim2.fromOffset(TILE_SIZE * columns + 10 * (columns - 1), 0)
+	end
 	for _, badge in hotkeyBadges do
 		badge.Visible = not touch
 	end
@@ -264,11 +270,12 @@ function HudController:Start()
 	grid.AutomaticSize = Enum.AutomaticSize.Y
 	grid.BackgroundTransparency = 1
 	grid.Parent = column
-	local tileLayout = Instance.new("UIGridLayout")
+	tileLayout = Instance.new("UIGridLayout")
 	tileLayout.CellSize = UDim2.fromOffset(TILE_SIZE, TILE_SIZE + 6)
 	tileLayout.CellPadding = UDim2.fromOffset(10, 10)
 	tileLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	tileLayout.Parent = grid
+	layoutForInput()
 
 	UserInputService.InputBegan:Connect(function(input, gameProcessed)
 		if gameProcessed or player:GetAttribute("InMenu") then

@@ -17,6 +17,7 @@ local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local CustomerConfig = require(ReplicatedStorage.Shared.Config.CustomerConfig)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local BuildConfig = require(ReplicatedStorage.Shared.Config.BuildConfig)
+local StaffConfig = require(ReplicatedStorage.Shared.Config.StaffConfig)
 
 local DATA_CONFIG = GameConfig.Data
 local CURRENT_VERSION = 1
@@ -76,13 +77,25 @@ local function newTemplate()
 		Shirts = {}, -- [shirtId] = ShirtData (Phase 1 ข้อ 5) เก็บ trueValue ได้เพราะ DataStore อยู่ฝั่ง server
 		Service = CustomerConfig.Score.ServiceStart, -- คะแนนบริการของร้าน 0..1 (ShopScoreService)
 		BestStars = 1, -- ดาวสูงสุดที่ร้านเคยได้
-		Upgrades = {}, -- [upgradeId] = level
+		Staff = {}, -- พนักงานที่จ้างแล้ว: [roleId] = { Level, Off = true ตอนให้พัก } (StaffConfig)
+		StaffSettings = { Band = StaffConfig.DefaultBand, Keep = StaffConfig.DefaultKeep }, -- ระดับราคาที่คนจัดของตั้ง / ระดับที่ห้ามแตะ
+		Ad = { Id = "", EndsAt = 0 }, -- โฆษณาที่ซื้อไว้ (os.time)
+		RushStored = 0, -- ช่วงคนแห่ที่ได้มาแต่ยังไม่เริ่ม
 		Vehicles = {}, -- [vehicleId] = true
+		Vehicle = "Saleng", -- รถที่ใช้อยู่ (VehicleConfig)
+		Deliveries = {}, -- ออเดอร์ที่รับไปส่งอยู่: { { Order, Shirt }, ... } เสื้อย้ายออกจาก Shirts ชั่วคราว
 		Collection = {}, -- [templateId] = true
+		Album = {}, -- [templateId] = { Fine = true?, Gold = true? } ช่องสภาพดีกับช่องป้ายทอง (ช่องธรรมดาดูที่ Collection)
+		Rewards = {}, -- [furnitureId] = true ของรางวัลที่ปลดจากอัลบั้ม วางในร้านได้ฟรี
+		Daily = { Day = 0, Tasks = {}, Streak = 0, LastDone = 0 }, -- ภารกิจรายวัน (DailyService)
+		Tutorial = { Step = 1, Done = false, Hints = {} }, -- ทูทอเรียลถึงขั้นไหน / คำแนะนำที่เคยเห็นแล้ว
 		Stats = {
 			TotalEarned = 0,
 			SacksOpened = 0,
 			ShirtsSold = 0,
+			Delivered = 0,
+			Likes = 0,
+			PlayTime = 0, -- วินาที
 		},
 	}
 end

@@ -19,6 +19,8 @@ local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local ShirtRules = require(ReplicatedStorage.Shared.Config.ShirtRules)
 local DataService = require(script.Parent.DataService)
 local ShirtCare = require(script.Parent.Parent.Modules.ShirtCare)
+local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
+local InventoryService = require(script.Parent.InventoryService)
 
 local CONFIG = GameConfig.Tailor
 local TAG = "SewStation"
@@ -167,6 +169,9 @@ local function finish(player: Player, data, quality: any)
 	local oldMin, oldMax = ShirtRules.KnownRange(shirt)
 	local before, after = ShirtCare.Sew(shirt, session.Defect, quote.MaxGain, quality)
 	release(player)
+	shirt.CleanedBy = nil -- เจ้าของลงมือเอง ไม่ต้องแบ่งคนซักซ่อม
+	InventoryService:RecordAlbum(player, shirt)
+	GameEvents.Fire(player, "Sewn", { Amount = 1 })
 	local newMin, newMax = ShirtRules.KnownRange(shirt)
 	local defectName = ShirtRules.Defects[session.Defect].Name
 	return true, ("ซ่อม%sเรียบร้อย! สภาพ %d%% → %d%%"):format(defectName, before, after), {
@@ -242,6 +247,12 @@ end
 ---------------------------------------------------------------------
 -- Init / Start
 ---------------------------------------------------------------------
+
+-- เจ้าของกำลังเย็บเสื้อตัวนี้อยู่ไหม (พนักงานจะได้ไม่หยิบไปแขวน)
+function SewService:IsSewing(player: Player, shirtId: string): boolean
+	local session = sessions[player]
+	return session ~= nil and session.ShirtId == shirtId
+end
 
 function SewService:Init()
 	openMenuRemote = ensureRemote("OpenSewMenu", "RemoteEvent") :: RemoteEvent

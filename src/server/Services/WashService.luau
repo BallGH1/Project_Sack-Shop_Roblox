@@ -27,6 +27,8 @@ local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
 local ShirtCare = require(script.Parent.Parent.Modules.ShirtCare)
 local Notify = require(script.Parent.Parent.Modules.Notify)
+local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
+local InventoryService = require(script.Parent.InventoryService)
 
 local CONFIG = GameConfig.Laundry
 local TAG = "Washer"
@@ -130,7 +132,7 @@ local function setState(model: Model, state: string, job, owner: Player?)
 end
 
 -- ซักเสร็จ: แก้ตำหนิ แล้วคืนเสื้อเข้าคลัง คืนข้อความสรุป
-local function finishJob(data, key: string): string
+local function finishJob(player: Player, data, key: string): string
 	local job = data.Washing[key]
 	data.Washing[key] = nil
 	local before, after = 0, 0
@@ -139,8 +141,13 @@ local function finishJob(data, key: string): string
 		before += oldCondition
 		after += newCondition
 		data.Shirts[shirt.Id] = shirt
+		if job.ByStaff then
+			shirt.CleanedBy = true -- ขายได้แล้วแบ่งให้คนซักซ่อม
+		end
+		InventoryService:RecordAlbum(player, shirt)
 	end
 	local count = #job.Shirts
+	GameEvents.Fire(player, "Washed", { Amount = count, ByStaff = job.ByStaff })
 	local gain = if count > 0 then math.round((after - before) / count) else 0
 	return ("ซักเสร็จ %d ตัว คราบหายแล้ว! สภาพดีขึ้นเฉลี่ย +%d%%"):format(count, gain)
 end
@@ -149,12 +156,12 @@ end
 -- Actions
 ---------------------------------------------------------------------
 
-local function start(player: Player, data, kind: string, id: string, shirtIds: any): (boolean, string)
+local function start(player: Player, data, kind: string, id: string, shirtIds: any, byStaff: boolean?): (boolean, string)
 	local model = getMachine(player, kind, id)
 	if not model then
 		return false, "ไม่พบเครื่องนี้"
 	end
-	if not isNear(player, model) then
+	if not byStaff and not isNear(player, model) then
 		return false, "เดินเข้าไปใกล้เครื่องก่อน"
 	end
 	local key = jobKey(kind, id)
@@ -192,7 +199,7 @@ local function start(player: Player, data, kind: string, id: string, shirtIds: a
 	if price > 0 and not DataService:TrySpend(player, price, "CityLaundry") then
 		return false, "เงินไม่พอ! ค่าซัก " .. formatMoney(price)
 	end
-	local job = { Shirts = {}, EndsAt = os.time() + duration, Duration = duration, Kind = kind }
+	local job = { Shirts = {}, EndsAt = os.time() + duration, Duration = duration, Kind = kind, ByStaff = byStaff }
 	for _, shirtId in shirtIds do
 		table.insert(job.Shirts, data.Shirts[shirtId])
 		data.Shirts[shirtId] = nil
@@ -209,7 +216,7 @@ local function start(player: Player, data, kind: string, id: string, shirtIds: a
 	return true, ("เริ่มซัก %d ตัว รอ %d วินาที"):format(#job.Shirts, duration)
 end
 
-local function collect(player: Player, data, kind: string, id: string): (boolean, string)
+local function collect(player: Player, data, kind: string, id: string, byStaff: boolean?): (boolean, string)
 	if kind ~= "own" then
 		return false, "ผ้าที่ร้านซักผ้าจะกลับเข้าคลังเองตอนซักเสร็จ"
 	end
@@ -218,13 +225,13 @@ local function collect(player: Player, data, kind: string, id: string): (boolean
 	if not model or not job then
 		return false, "เครื่องนี้ไม่มีผ้า"
 	end
-	if not isNear(player, model) then
+	if not byStaff and not isNear(player, model) then
 		return false, "เดินเข้าไปใกล้เครื่องก่อน"
 	end
 	if os.time() < job.EndsAt then
 		return false, ("ยังซักไม่เสร็จ อีก %d วินาที"):format(job.EndsAt - os.time())
 	end
-	local message = finishJob(data, id)
+	local message = finishJob(player, data, id)
 	setState(model, "Idle", nil, nil)
 	return true, message
 end
@@ -373,7 +380,7 @@ local function update()
 			for key, job in data.Washing do
 				if now >= job.EndsAt then
 					if key == "city" then
-						local message = finishJob(data, key)
+						local message = finishJob(player, data, key)
 						releaseCityMachine(player)
 						Notify(player, "ร้านซักผ้า: " .. message, "success")
 					elseif not notifiedDone[player][key] then
@@ -382,7 +389,9 @@ local function update()
 						if model then
 							setState(model, "Done", job, player)
 						end
-						Notify(player, "เครื่องซักผ้าซักเสร็จแล้ว ไปกด E เก็บผ้าได้เลย", "success")
+						if not job.ByStaff then
+							Notify(player, "เครื่องซักผ้าซักเสร็จแล้ว ไปกด E เก็บผ้าได้เลย", "success")
+						end
 					end
 				end
 			end
@@ -393,6 +402,37 @@ end
 ---------------------------------------------------------------------
 -- Public
 ---------------------------------------------------------------------
+
+-- เครื่องในร้านของผู้เล่น: { Id, Model, Capacity, Free, Ready } ให้คนซักซ่อมเลือกเครื่อง
+function WashService:GetOwnMachines(player: Player): { any }
+	local data = DataService:GetData(player)
+	local list = {}
+	for id, entry in if data then data.Furniture else {} do
+		local def = Furniture.Get(entry.Type)
+		local model = def and def.Role == "Washer" and getMachine(player, "own", id)
+		if def and model then
+			local job = data.Washing[id]
+			table.insert(list, {
+				Id = id,
+				Model = model,
+				Capacity = def.Capacity or 1,
+				Free = job == nil,
+				Ready = job ~= nil and os.time() >= job.EndsAt,
+			})
+		end
+	end
+	return list
+end
+
+function WashService:StaffStart(player: Player, id: string, shirtIds: { string }): boolean
+	local data = DataService:GetData(player)
+	return data ~= nil and (start(player, data, "own", id, shirtIds, true)) == true
+end
+
+function WashService:StaffCollect(player: Player, id: string): boolean
+	local data = DataService:GetData(player)
+	return data ~= nil and (collect(player, data, "own", id, true)) == true
+end
 
 -- เสื้อที่อยู่ในเครื่องซักผ้าทั้งหมด (นับรวมความจุคลัง)
 function WashService:CountWashing(data): number

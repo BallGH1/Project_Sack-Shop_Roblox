@@ -8,6 +8,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local CustomerConfig = require(Config:WaitForChild("CustomerConfig"))
+local ShirtRules = require(Config:WaitForChild("ShirtRules"))
 local ShirtCategories = require(Config:WaitForChild("ShirtCategories"))
 local ShirtTemplates = require(Config:WaitForChild("ShirtTemplates"))
 
@@ -44,16 +45,11 @@ end
 
 -- มูลค่าที่เดาได้ตอนนี้ (ช่วงแคบลงเมื่อลูกค้าบ่นเรื่องราคา)
 local function estimate(shirt): number
-	if shirt.IsGraded and shirt.TrueValue then
-		return shirt.TrueValue
-	end
-	return (shirt.PriceMin + shirt.PriceMax) / 2
+	return ShirtRules.Estimate(shirt)
 end
 
 local function quickPrice(shirt, ratio: number): number
-	local price = estimate(shirt) * ratio
-	local step = if price < 100 then 1 elseif price < 1000 then 5 elseif price < 10000 then 50 else 100
-	return math.max(1, math.round(price / step) * step)
+	return ShirtRules.QuickPrice(shirt, ratio)
 end
 
 local function suggestedPrice(shirt): number

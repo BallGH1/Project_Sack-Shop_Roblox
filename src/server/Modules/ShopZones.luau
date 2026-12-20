@@ -45,6 +45,7 @@ export type Zones = {
 	IsFront: (cx: number, cz: number) -> boolean,
 	FurnitureInFront: (entry: any) -> boolean,
 	HasBackRoom: boolean,
+	BackCells: { { number } }, -- ช่องในห้องหลังร้าน { cx, cz }
 }
 
 function ShopZones.Build(data: any): Zones
@@ -107,11 +108,11 @@ function ShopZones.Build(data: any): Zones
 		local id = room[ShopGrid.CellKey(cx, cz)]
 		return id == nil or front[id] == true
 	end
-	local hasBackRoom = false
-	for _, id in room do
+	local backCells = {}
+	for key, id in room do
 		if not front[id] then
-			hasBackRoom = true
-			break
+			local cx, cz = ShopGrid.ParseCell(key)
+			table.insert(backCells, { cx :: number, cz :: number })
 		end
 	end
 
@@ -121,7 +122,8 @@ function ShopZones.Build(data: any): Zones
 			local cx, cz = cellOf(entry)
 			return cx ~= nil and cz ~= nil and isFront(cx, cz)
 		end,
-		HasBackRoom = hasBackRoom,
+		HasBackRoom = #backCells > 0,
+		BackCells = backCells,
 	}
 end
 
