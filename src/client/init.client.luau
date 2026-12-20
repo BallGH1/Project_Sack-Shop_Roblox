@@ -17,6 +17,8 @@ local LOAD_ORDER = {
 	"AlbumController",
 	"ShopReportController", -- ดาวร้าน + เทรนด์ + หน้าต่างร้านของฉัน
 	"ManageController", -- พนักงาน โฆษณา สรุปยอด ช่วงคนแห่
+	"DeliveryController", -- งานส่งของ + หมุดปลายทาง
+	"MoverController", -- ขยับรถลูกค้า/ไรเดอร์ให้ลื่น
 	"HaggleController", -- ต่อราคากับลูกค้าที่เคาน์เตอร์
 	"VehicleController", -- ขับซาเล้ง + ปุ่มเรียกรถ
 	"TrainController", -- รถไฟสินค้าวิ่งเข้าจอดสถานี (ภาพล้วน)

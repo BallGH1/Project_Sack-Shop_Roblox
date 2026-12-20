@@ -62,6 +62,12 @@
         "ManageAction": {
           "$className": "RemoteFunction"
         },
+        "DeliveryAction": {
+          "$className": "RemoteFunction"
+        },
+        "DeliveryChanged": {
+          "$className": "RemoteEvent"
+        },
         "SaveSettings": {
           "$className": "RemoteEvent"
         }

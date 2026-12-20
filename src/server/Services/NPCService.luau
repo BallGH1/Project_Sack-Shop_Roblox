@@ -819,7 +819,25 @@ local function roomInShop(player: Player, plot: Model): boolean
 	if RushService:IsActive(player) then
 		limit += StaffConfig.Rush.ExtraCustomers
 	end
+	-- ที่จอดรถลูกค้าแต่ละช่องรับคนได้เพิ่ม 1 คน
+	local folder = plot:FindFirstChild("Furniture")
+	for _, model in if folder then folder:GetChildren() else {} do
+		if model:FindFirstChild("ParkingSpot") then
+			limit += 1
+		end
+	end
 	return countKeys(inside[player]) < limit
+end
+
+-- โอกาสที่คนจะเข้าร้านตอนนี้ (รวมช่วงคนแห่ และป้ายปิดร้าน)
+local function enterChance(player: Player): number
+	local chance = ShopScoreService:GetChance(player)
+	if player:GetAttribute("ShopClosed") then
+		return 0
+	elseif RushService:IsActive(player) then
+		return math.min(chance * StaffConfig.Rush.ChanceBoost, StaffConfig.Rush.ChanceCap)
+	end
+	return chance
 end
 
 -- มีใครเห็นทางเท้าหน้าร้านนี้ไหม
@@ -837,6 +855,57 @@ local function someoneNear(plot: Model): boolean
 	return false
 end
 
+-- เข้าร้าน ซื้อของ จนเลิก (นับว่ากินที่ในร้านระหว่างนี้)
+local function shopAround(player: Player, plot: Model, npc: Model, kind: CustomerConfig.CustomerKind, want: string?, stillValid: () -> boolean)
+	inside[player] = inside[player] or {}
+	inside[player][npc] = true
+	ShopScoreService:Record(player, "Entered")
+	showWant(npc, kind, want)
+	local ok, err = pcall(visitShop, player, plot, npc, kind, want, stillValid)
+	if not ok then
+		warn("[NPCService] ลูกค้าสะดุด: " .. tostring(err))
+	end
+	if inside[player] then
+		inside[player][npc] = nil -- ขาออกไม่นับว่ากินที่ในร้านแล้ว
+	end
+	hideWant(npc)
+end
+
+-- ลูกค้าขับรถมาจะเข้าร้านตอนนี้ไหม (ParkingService ถามก่อนส่งรถ)
+function NPCService:WantsToDriveIn(player: Player, plot: Model): boolean
+	return rng:NextNumber() < enterChance(player) * CustomerConfig.Parking.ChanceBoost
+		and (hasSomethingFor(player, CustomerConfig.Driver))
+		and roomInShop(player, plot)
+end
+
+-- ลงจากรถที่ position เข้าร้านซื้อของ แล้วเดินกลับมาที่รถ (yield จนเสร็จ)
+function NPCService:VisitFromCar(player: Player, plot: Model, position: Vector3, lookAt: Vector3)
+	local kind = CustomerConfig.Driver
+	local npc = createCustomer(kind)
+	if not npc then
+		return
+	end
+	customers[player] = customers[player] or {}
+	customers[player][npc] = true
+	local function stillValid(): boolean
+		return npc.Parent ~= nil and player.Parent ~= nil and PlotService:GetPlot(player) == plot
+	end
+	NpcKit.Spawn(npc, position, lookAt)
+	ShopScoreService:Record(player, "Passed")
+	if roomInShop(player, plot) then
+		shopAround(player, plot, npc, kind, rollWant(kind), stillValid)
+	else
+		ShopScoreService:Record(player, "Full")
+	end
+	if stillValid() then
+		walkPath(npc, position)
+	end
+	if customers[player] then
+		customers[player][npc] = nil
+	end
+	npc:Destroy()
+end
+
 local function runPasser(player: Player, plot: Model)
 	local frame = ShopGrid.GetFrame(plot)
 	local spawnPoint = plot:FindFirstChild("NpcSpawn", true) :: BasePart?
@@ -852,13 +921,7 @@ local function runPasser(player: Player, plot: Model)
 
 	local kind = rollKind(ShopScoreService:GetStars(player))
 	local want = rollWant(kind)
-	local chance = ShopScoreService:GetChance(player)
-	if player:GetAttribute("ShopClosed") then
-		chance = 0
-	elseif RushService:IsActive(player) then
-		chance = math.min(chance * StaffConfig.Rush.ChanceBoost, StaffConfig.Rush.ChanceCap)
-	end
-	local interested = rng:NextNumber() < chance
+	local interested = rng:NextNumber() < enterChance(player)
 	local decideX = rng:NextNumber(PASSER.DecideX[1], PASSER.DecideX[2])
 	local visible = someoneNear(plot)
 	if not visible then
@@ -902,18 +965,7 @@ local function runPasser(player: Player, plot: Model)
 			ready, reason = false, "Full"
 		end
 		if ready then
-			inside[player] = inside[player] or {}
-			inside[player][npc] = true
-			ShopScoreService:Record(player, "Entered")
-			showWant(npc, kind, want)
-			local ok, err = pcall(visitShop, player, plot, npc, kind, want, stillValid)
-			if not ok then
-				warn("[NPCService] ลูกค้าสะดุด: " .. tostring(err))
-			end
-			if inside[player] then
-				inside[player][npc] = nil -- ขาออกไม่นับว่ากินที่ในร้านแล้ว
-			end
-			hideWant(npc)
+			shopAround(player, plot, npc, kind, want, stillValid)
 			if stillValid() then
 				walkPath(npc, onSidewalk(x))
 			end

@@ -1,4 +1,4 @@
--- VehicleController: ขับซาเล้ง + ปุ่มเรียกรถ + หมุนล้อให้เห็น
+-- VehicleController: ขับรถขนกระสอบ + ปุ่มเรียกรถ + หมุนล้อให้เห็น
 --
 -- ตอนนั่ง server ยก network ownership ของรถให้เรา เราจึงตั้งความเร็วของ Root เองทุกเฟรมฟิสิกส์:
 --   ยิง ray 4 มุมหาพื้น → ลอยที่ความสูงคงที่ (ขึ้นฟุตบาท/ทางลาดได้นุ่ม ๆ) + เอียงตามพื้น
@@ -13,13 +13,12 @@ local GameConfig = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild
 local HudController = require(script.Parent:WaitForChild("HudController"))
 local NotificationController = require(script.Parent:WaitForChild("NotificationController"))
 
+local VehicleConfig = require(ReplicatedStorage.Shared.Config:WaitForChild("VehicleConfig"))
+
 local CONFIG = GameConfig.Saleng
 local player = Players.LocalPlayer
 
-local HEIGHT = 2 -- ความสูงกลาง Root จากพื้น (ตรงกับ SalengBuilder.RootHeight)
-local WHEEL_RADIUS = 1.3
 local MAX_STEP = 1.6 -- พื้นที่สูงกว่าล้อเกินนี้ = กำแพง ไม่ปีน
-local CORNERS = { Vector3.new(-2.3, 0, -4.2), Vector3.new(2.3, 0, -4.2), Vector3.new(-2.3, 0, 4.2), Vector3.new(2.3, 0, 4.2) }
 local VISUAL_RANGE = 220
 
 local VehicleController = {}
@@ -36,12 +35,14 @@ local speed = 0
 -- พื้นใต้รถ: คืน (ระยะที่ต้องยกขึ้น, แนวตั้งฉากพื้น) หรือ nil ถ้าลอยอยู่กลางอากาศ
 local function sampleGround(root: BasePart): (number?, Vector3)
 	local points: { [number]: Vector3 } = {}
+	local x, z, height = root.Size.X / 2 - 0.2, root.Size.Z / 2 - 0.6, root.Size.Y / 2 + 1
+	local corners = { Vector3.new(-x, 0, -z), Vector3.new(x, 0, -z), Vector3.new(-x, 0, z), Vector3.new(x, 0, z) }
 	local total, lift = 0, 0
-	for index, corner in CORNERS do
+	for index, corner in corners do
 		local at = root.CFrame:PointToWorldSpace(corner)
-		local hit = workspace:Raycast(at + Vector3.new(0, 1, 0), Vector3.new(0, -(HEIGHT + 2.5), 0), rayParams)
+		local hit = workspace:Raycast(at + Vector3.new(0, 1, 0), Vector3.new(0, -(height + 2.5), 0), rayParams)
 		if hit then
-			local rise = hit.Position.Y - (at.Y - HEIGHT)
+			local rise = hit.Position.Y - (at.Y - height)
 			if rise < MAX_STEP then
 				points[index] = hit.Position
 				total += 1
@@ -67,6 +68,7 @@ local function moveToward(value: number, target: number, amount: number): number
 end
 
 local function step(root: BasePart, seat: VehicleSeat, dt: number)
+	local def = VehicleConfig.Get((root.Parent :: Instance):GetAttribute("VehicleId"))
 	local throttle, steer = seat.ThrottleFloat, seat.SteerFloat
 	local lift, normal = sampleGround(root)
 	if not lift then
@@ -82,18 +84,18 @@ local function step(root: BasePart, seat: VehicleSeat, dt: number)
 	end
 	local target = 0
 	if throttle > 0 then
-		target = throttle * CONFIG.MaxSpeed
+		target = throttle * def.MaxSpeed
 	elseif throttle < 0 then
 		target = throttle * CONFIG.ReverseSpeed
 	end
-	local rate = if speed * target < 0 then CONFIG.Braking else CONFIG.Acceleration
+	local rate = if speed * target < 0 then CONFIG.Braking else def.Acceleration
 	speed = moveToward(speed, target, rate * dt)
 
 	-- เลี้ยวได้เมื่อรถเคลื่อน เร็วมากเลี้ยวได้น้อยลง
 	local amount = math.abs(speed)
 	-- (กดคันเร่งค้างอยู่ยังหมุนหัวได้เสมอ ไม่งั้นชนมุมตึกแล้วติดแหง็ก)
-	local grip = math.clamp(amount / 10, if throttle ~= 0 then 0.4 else 0, 1) * (1 - 0.45 * math.clamp(amount / CONFIG.MaxSpeed, 0, 1))
-	local yaw = -steer * CONFIG.TurnSpeed * grip * (if speed < 0 or (speed == 0 and throttle < 0) then -1 else 1)
+	local grip = math.clamp(amount / 10, if throttle ~= 0 then 0.4 else 0, 1) * (1 - 0.45 * math.clamp(amount / def.MaxSpeed, 0, 1))
+	local yaw = -steer * def.TurnSpeed * grip * (if speed < 0 or (speed == 0 and throttle < 0) then -1 else 1)
 	local tilt = root.CFrame.UpVector:Cross(normal) * 9
 
 	root.AssemblyLinearVelocity = forward * speed + Vector3.yAxis * math.clamp(lift * 14, -30, 30)
@@ -125,11 +127,11 @@ local function updateVisual(model: Model, dt: number)
 	end
 	local velocity = root.AssemblyLinearVelocity:Dot(root.CFrame.LookVector)
 	local turn = math.clamp(root.AssemblyAngularVelocity.Y * 0.35 * (if velocity < -0.5 then -1 else 1), -0.5, 0.5)
-	state.Roll -= velocity / WHEEL_RADIUS * dt
+	state.Roll -= velocity / 1.3 * dt
 	state.Steer += (turn - state.Steer) * math.min(1, dt * 10)
-	for _, name in { "WheelFL", "WheelFR", "WheelR", "Steer" } do
-		local weld = root:FindFirstChild(name)
-		if weld and weld:IsA("Weld") then
+	for _, weld in root:GetChildren() do
+		local name = weld.Name
+		if weld:IsA("Weld") and (name == "Steer" or name:sub(1, 5) == "Wheel") then
 			local base = state.Base[name] or weld.C0
 			state.Base[name] = base
 			weld.C0 = base * (if name == "Steer" then CFrame.Angles(0, state.Steer, 0) else CFrame.Angles(state.Roll, 0, 0))
@@ -167,7 +169,7 @@ local function summon()
 end
 
 function VehicleController:Start()
-	HudController:AddButton(6, "Saleng", "ซาเล้ง", Enum.KeyCode.V, Color3.fromRGB(36, 150, 150), summon)
+	HudController:AddButton(7, "Saleng", "เรียกรถ", Enum.KeyCode.V, Color3.fromRGB(36, 150, 150), summon)
 
 	local lastRoot: BasePart? = nil
 	RunService.PreSimulation:Connect(function(dt)

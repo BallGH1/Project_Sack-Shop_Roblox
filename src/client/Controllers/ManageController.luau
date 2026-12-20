@@ -1,5 +1,5 @@
 -- ManageController: หน้าต่าง "จัดการร้าน" (ปุ่ม "จัดการ" แถบซ้าย หรือกด N)
---   แท็บพนักงาน โฆษณา รถ สรุปยอด · ข้อมูลและการตัดสินใจอยู่ที่ server (Remotes.ManageAction)
+--   แท็บพนักงาน โฆษณา รถ สรุปยอด (เดินไปที่ร้านขายรถก็เปิดแท็บรถได้) · ข้อมูลและการตัดสินใจอยู่ที่ server (Remotes.ManageAction)
 -- และใบสรุปตอนกลับถึงร้าน (Remotes.AwaySummary) + ป้ายนับถอยหลังช่วงคนแห่ด้านบนจอ
 
 local Players = game:GetService("Players")
@@ -8,7 +8,9 @@ local TweenService = game:GetService("TweenService")
 
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local CustomerConfig = require(Config:WaitForChild("CustomerConfig"))
+local DeliveryConfig = require(Config:WaitForChild("DeliveryConfig"))
 local StaffConfig = require(Config:WaitForChild("StaffConfig"))
+local VehicleConfig = require(Config:WaitForChild("VehicleConfig"))
 local UI = script.Parent.Parent:WaitForChild("UI")
 local Kit = require(UI:WaitForChild("Kit"))
 local Theme = require(UI:WaitForChild("Theme"))
@@ -243,6 +245,77 @@ local function buildAds(page: Frame)
 end
 
 ---------------------------------------------------------------------
+-- แท็บรถ
+---------------------------------------------------------------------
+
+local garage: any = nil
+local renderGarage: () -> () = function() end
+
+local function vehicleRequest(action: string, id: string?)
+	local ok, message, fresh = Kit.Invoke("VehicleAction", action, id)
+	if message then
+		NotificationController:Show(message, if ok then "success" else "error")
+	end
+	if fresh then
+		garage = fresh
+		renderGarage()
+	end
+end
+
+local function buildVehicles(page: Frame)
+	local rows = {}
+	for index, vehicle in VehicleConfig.List do
+		local card = Kit.Panel(page, UDim2.fromOffset(0, (index - 1) * 128), UDim2.new(1, 0, 0, 118))
+		Kit.Badge(card, UDim2.fromOffset(16, 22), 74, vehicle.Icon, Theme.Colors.PanelLighter)
+		Theme.Text(card, { Position = UDim2.fromOffset(108, 14), Size = UDim2.new(0.5, 0, 0, 28), Font = Theme.Fonts.Title, TextSize = 21, Text = vehicle.Name })
+		Theme.Text(card, {
+			Position = UDim2.fromOffset(108, 44),
+			Size = UDim2.new(0.6, 0, 0, 24),
+			TextSize = 17,
+			TextColor3 = Theme.Colors.Accent,
+			Text = ("ขนได้ %d ใบ  เร็วกว่าเดิน %.1f เท่า"):format(vehicle.Capacity, vehicle.MaxSpeed / 16),
+		})
+		Theme.Text(card, {
+			Position = UDim2.fromOffset(108, 74),
+			Size = UDim2.new(1, -310, 0, 24),
+			TextSize = 15,
+			Font = Theme.Fonts.Body,
+			TextColor3 = Theme.Colors.Muted,
+			TextTruncate = Enum.TextTruncate.AtEnd,
+			Text = vehicle.Description,
+		})
+		local button = Theme.Button(card, "", "success", UDim2.fromOffset(180, 50))
+		button.AnchorPoint = Vector2.new(1, 0.5)
+		button.Position = UDim2.new(1, -16, 0.5, 0)
+		button.Activated:Connect(function()
+			if garage then
+				vehicleRequest(if garage.Owned[vehicle.Id] then "Use" else "Buy", vehicle.Id)
+			end
+		end)
+		rows[vehicle.Id] = { Button = button, Vehicle = vehicle }
+	end
+	function renderGarage()
+		if not garage then
+			return
+		end
+		local money = player:GetAttribute("Money") or 0
+		for id, row in rows do
+			if garage.Using == id then
+				row.Button.Text = "ใช้อยู่"
+				Theme.SetButtonVariant(row.Button, "primary")
+			elseif garage.Owned[id] then
+				row.Button.Text = "ใช้คันนี้"
+				Theme.SetButtonVariant(row.Button, "secondary")
+			else
+				row.Button.Text = "ซื้อ " .. Theme.FormatMoney(row.Vehicle.Price)
+				Theme.SetButtonVariant(row.Button, if money >= row.Vehicle.Price then "success" else "danger")
+			end
+		end
+	end
+	table.insert(renderers, renderGarage)
+end
+
+---------------------------------------------------------------------
 -- สรุปยอด (ใช้ทั้งในแท็บและใบสรุปตอนกลับร้าน)
 ---------------------------------------------------------------------
 
@@ -459,10 +532,16 @@ function ManageController:Start()
 	selectTab, pages = Kit.Tabs(window.Body, {
 		{ Id = "Staff", Name = "พนักงาน" },
 		{ Id = "Ads", Name = "โฆษณา" },
+		{ Id = "Vehicles", Name = "รถ" },
 		{ Id = "Summary", Name = "สรุปยอด" },
-	}, function() end)
+	}, function(id)
+		if id == "Vehicles" then
+			task.spawn(vehicleRequest, "Get")
+		end
+	end)
 	buildStaff(pages.Staff)
 	buildAds(pages.Ads)
+	buildVehicles(pages.Vehicles)
 	buildSummary(pages.Summary)
 	selectTab("Staff")
 	local bannerGui = Instance.new("ScreenGui") -- อยู่ใต้หน้าต่าง ไม่บังหัวหน้าต่าง
@@ -491,6 +570,25 @@ function ManageController:Start()
 	end)
 	window.Closed:Connect(function()
 		setActive(false)
+	end)
+
+	-- ร้านขายรถในเมือง: กด E เปิดแท็บรถ
+	local dealer = Instance.new("Part")
+	dealer.Name = "CarDealerPoint"
+	dealer.Anchored = true
+	dealer.CanCollide, dealer.CanQuery, dealer.CanTouch = false, false, false
+	dealer.Transparency = 1
+	dealer.Size = Vector3.one
+	dealer.Position = DeliveryConfig.CarDealer
+	dealer.Parent = workspace
+	local prompt = Instance.new("ProximityPrompt")
+	prompt.ActionText = "ดูรถ"
+	prompt.ObjectText = "ร้านขายรถ"
+	prompt.MaxActivationDistance = 16
+	prompt.RequiresLineOfSight = false
+	prompt.Parent = dealer
+	prompt.Triggered:Connect(function()
+		ManageController:Open("Vehicles")
 	end)
 
 	local away = ReplicatedStorage:WaitForChild("Remotes"):WaitForChild("AwaySummary") :: RemoteEvent

@@ -41,7 +41,7 @@ local function makeSign(plot: Model): Model?
 	local function part(size: Vector3, offset: CFrame, color: Color3, material: Enum.Material): Part
 		local p = Instance.new("Part")
 		p.Size = size
-		p.CFrame = frame * CFrame.new(16, 0.4, -82) * offset
+		p.CFrame = frame * CFrame.new(-3.5, 0.4, -82) * offset
 		p.Color = color
 		p.Material = material
 		p.Anchored = true

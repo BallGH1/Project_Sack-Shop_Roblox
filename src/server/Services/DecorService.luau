@@ -19,6 +19,7 @@ local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local FurnitureBuilder = require(ReplicatedStorage.Shared.Building.FurnitureBuilder)
 local PlacementRules = require(ReplicatedStorage.Shared.Building.PlacementRules)
 local PathCheck = require(ReplicatedStorage.Shared.Building.PathCheck)
+local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
 local ShopService = require(script.Parent.ShopService)
@@ -73,6 +74,16 @@ local function hasType(data, typeId: string): boolean
 		end
 	end
 	return false
+end
+
+local function countType(data, typeId: string): number
+	local count = 0
+	for _, entry in data.Furniture do
+		if entry.Type == typeId then
+			count += 1
+		end
+	end
+	return count
 end
 
 -- เคาน์เตอร์ที่วางอยู่ตอนนี้ (id, entry, def) ร้านมีได้อันเดียวไม่ว่ารุ่นไหน
@@ -159,6 +170,9 @@ local function place(player: Player, data, plot: Model, typeId: any, payload: an
 	if def.Unique and hasType(data, def.Id) then
 		return false, "ร้านมี" .. def.DisplayName .. "อยู่แล้ว"
 	end
+	if def.MaxCount and countType(data, def.Id) >= def.MaxCount then
+		return false, ("มี%sได้สูงสุด %d อัน"):format(def.DisplayName, def.MaxCount)
+	end
 	-- ซื้อเคาน์เตอร์ใหม่ = เปลี่ยนแทนอันเดิม (คืนเงินอันเดิมให้ตามปกติ)
 	local oldId, oldEntry, oldDef, oldModel = nil, nil, nil, nil
 	if def.Role == "Counter" then
@@ -211,6 +225,7 @@ local function place(player: Player, data, plot: Model, typeId: any, payload: an
 	local id = HttpService:GenerateGUID(false)
 	data.Furniture[id] = entry
 	spawnFurniture(player, plot, id, entry)
+	GameEvents.Fire(player, "FurniturePlaced", { Type = def.Id, Price = def.Price })
 	return true, message
 end
 

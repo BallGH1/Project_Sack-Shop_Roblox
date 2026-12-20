@@ -255,5 +255,21 @@ decor(YARD, "BalloonArch", "ซุ้มลูกโป่ง", 1600, v(9.6, 9.6
 decor(YARD, "PushCart", "รถเข็นขายของ", 3400, v(6.8, 8.0, 3.6), "รถเข็นไม้มีหลังคาผ้าใบ")
 decor(YARD, "PhoneBooth", "ตู้โทรศัพท์แดง", 3900, v(3.6, 8.8, 3.6), "ตู้โทรศัพท์แดงแบบลอนดอน")
 decor(YARD, "Fountain", "น้ำพุหน้าร้าน", 8500, v(8.0, 7.0, 8.0), "น้ำพุหินสามชั้น น้ำไหลตลอด")
+-- ที่จอดรถลูกค้า: แต่ละช่องรับลูกค้าพร้อมกันได้เพิ่ม 1 คน และมีคนขับรถมาซื้อทีละหลายตัว (ParkingService)
+table.insert(List, {
+	Id = "ParkingSpace",
+	DisplayName = "ที่จอดรถลูกค้า",
+	Description = "ลูกค้าขับรถมาซื้อทีละหลายตัว และรับคนพร้อมกันได้อีก 1 คน ต้องวางติดถนน",
+	Price = 2500,
+	Surface = "Floor",
+	Size = v(9, 5, 18),
+	Slots = 0,
+	PriceBonus = 0,
+	Category = "Decor",
+	Group = YARD,
+	Role = "Parking",
+	MaxCount = 4,
+	FrontEdge = true,
+})
 
 return List

@@ -1505,6 +1505,21 @@ return function(kit)
 		k.text(k.b(0, 8.35, -1.82, 3, 0.55, 0.05, WHITE), "TELEPHONE", BLACK)
 		k.solid()
 	end
+	function items.ParkingSpace(k)
+		-- แผ่นพื้นเตี้ย ๆ เดินข้ามได้ (ไม่มีกล่องชน) หน้า -Z = ฝั่งถนน
+		k.b(0, 0.06, 0, 9, 0.12, 18, rgb(84, 86, 92), kit.material("Asphalt"))
+		for _, x in { -4.35, 4.35 } do
+			k.b(x, 0.13, 0.4, 0.28, 0.06, 16.4, WHITE)
+		end
+		k.b(0, 0.13, 8.6, 8.98, 0.06, 0.28, WHITE)
+		k.b(0, 0.3, 7.4, 5, 0.4, 0.6, YELLOW)
+		for _, x in { -1.5, 1.5 } do
+			k.b(x, 0.31, 7.4, 0.7, 0.42, 0.62, BLACK)
+		end
+		local mark = k.b(0, 0.13, -1, 3.4, 0.05, 3.4, rgb(84, 86, 92))
+		k.text(mark, "P", WHITE, nil, Enum.NormalId.Top)
+		hidden(k.Model, "ParkingSpot", Vector3.one, CFrame.new(0, -2.4, -0.6))
+	end
 	function items.Fountain(k)
 		local stone, water = rgb(190, 184, 172), rgb(110, 190, 220)
 		k.c(0, 0.8, 0, 8, 1.6, stone, kit.material("Limestone"))

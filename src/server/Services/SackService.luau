@@ -25,6 +25,7 @@ local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
 local FactoryBuilder = require(script.Parent.Parent.Modules.FactoryBuilder)
 local Notify = require(script.Parent.Parent.Modules.Notify)
+local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
 
 local CONFIG = GameConfig.Sacks
 local USE_BALE = (CONFIG.BaleMeshId or 0) > 0
@@ -404,13 +405,17 @@ local function updateCargoCount(player: Player)
 	end
 end
 
+local function vehicleName(vehicle: Model): string
+	return vehicle:GetAttribute("DisplayName") or "รถ"
+end
+
 -- ช่องว่างบนกระบะ (nil = เต็ม)
 local function freeBedSpot(player: Player, vehicle: Model): BasePart?
 	local used = {}
 	for _, sack in loadedSacks(player) do
 		used[sack.BedIndex or 0] = true
 	end
-	for index = 1, GameConfig.Saleng.Capacity do
+	for index = 1, vehicle:GetAttribute("Capacity") or 0 do
 		local spot = vehicle:FindFirstChild("BedSpot" .. index)
 		if not used[index] and spot and spot:IsA("BasePart") then
 			return spot
@@ -536,6 +541,7 @@ local function storeSack(sack: Sack, player: Player, data, plot: Model, prefer: 
 	table.insert(data.PendingSacks, { Id = sack.Id, TypeId = sack.TypeId, F = sack.StorageId, I = sack.StorageSpot })
 	positionAt(sack, spot)
 	updateVisual(sack)
+	GameEvents.Fire(player, "SackStored", { TypeId = sack.TypeId })
 	return true
 end
 
@@ -574,7 +580,7 @@ local function checkCarriers()
 			local spot = freeBedSpot(player, vehicle)
 			if spot then
 				loadOnVehicle(sack, player, vehicle, spot)
-				Notify(player, ("ขึ้นซาเล้งแล้ว (%d/%d)"):format(#loadedSacks(player), GameConfig.Saleng.Capacity), "success")
+				Notify(player, ("ขึ้น%sแล้ว (%d/%d)"):format(vehicleName(vehicle), #loadedSacks(player), vehicle:GetAttribute("Capacity")), "success")
 			end
 		end
 	end
@@ -623,11 +629,11 @@ function onPromptTriggered(sack: Sack, player: Player)
 	if vehicle and bed and (bed.Position - sack.Body.Position).Magnitude <= GameConfig.Saleng.LoadDistance then
 		spot = freeBedSpot(player, vehicle)
 		if not spot then
-			Notify(player, ("ซาเล้งเต็มแล้ว (%d ใบ) เอากลับไปลงที่ร้านก่อนนะ"):format(GameConfig.Saleng.Capacity), "error")
+			Notify(player, ("%sเต็มแล้ว (%d ใบ) เอากลับไปลงที่ร้านก่อนนะ"):format(vehicleName(vehicle), vehicle:GetAttribute("Capacity")), "error")
 			return
 		end
 	elseif carriedBy[player] then
-		Notify(player, "แบกอยู่แล้ว 1 ใบ ขับซาเล้งมาจอดใกล้โกดังจะขนได้ทีละ 3 ใบ", "error")
+		Notify(player, "แบกอยู่แล้ว 1 ใบ ขับรถมาจอดใกล้โกดังจะขนได้ทีละหลายใบ", "error")
 		return
 	end
 	if not DataService:TrySpend(player, sackType.Price, "BuySack") then
@@ -644,11 +650,12 @@ function onPromptTriggered(sack: Sack, player: Player)
 	end
 	table.insert(data.Cargo, { Id = sack.Id, TypeId = sack.TypeId })
 	sack.Owner = player
+	GameEvents.Fire(player, "SackBought", { TypeId = sack.TypeId, Price = sackType.Price })
 	if vehicle and spot then
 		loadOnVehicle(sack, player, vehicle, spot)
 		local count = #loadedSacks(player)
-		local tail = if count >= GameConfig.Saleng.Capacity then " เต็มแล้ว ขับกลับร้านได้เลย" else ""
-		Notify(player, ("%s ขึ้นซาเล้งแล้ว (%d/%d)%s"):format(sackType.DisplayName, count, GameConfig.Saleng.Capacity, tail), "success")
+		local tail = if count >= vehicle:GetAttribute("Capacity") then " เต็มแล้ว ขับกลับร้านได้เลย" else ""
+		Notify(player, ("%s ขึ้น%sแล้ว (%d/%d)%s"):format(sackType.DisplayName, vehicleName(vehicle), count, vehicle:GetAttribute("Capacity"), tail), "success")
 		return
 	end
 	sack.State = "Carried"
@@ -844,6 +851,26 @@ end
 
 function SackService:IsCarrying(player: Player): boolean
 	return carriedBy[player] ~= nil
+end
+
+-- ให้กระสอบฟรี 1 ใบ (รางวัล): เข้าที่เก็บในร้านเลย ที่เก็บเต็มจะรออยู่บนรถ / รอบหน้าที่เข้าเกม
+function SackService:GiveSack(player: Player, typeId: string): string?
+	local data = DataService:GetData(player)
+	local sackType = SackTypes.Get(typeId)
+	if not data or not sackType then
+		return nil
+	end
+	local id = HttpService:GenerateGUID(false)
+	table.insert(data.Cargo, { Id = id, TypeId = typeId })
+	local plot = PlotService:GetPlot(player)
+	if ready[player] and plot and findStorage(player, plot) and #data.PendingSacks < CONFIG.MaxStored then
+		local sack = createSack(typeId, id)
+		if sack and storeSack(sack, player, data, plot) then
+			return "วางไว้ในร้านแล้ว"
+		end
+	end
+	self:ReloadVehicle(player)
+	return "ที่เก็บในร้านเต็ม เอาขึ้นรถไว้ให้"
 end
 
 -- ซาเล้งคันใหม่เพิ่งเกิด: เอากระสอบใน Data.Cargo ที่ยังไม่มีโมเดลขึ้นกระบะ

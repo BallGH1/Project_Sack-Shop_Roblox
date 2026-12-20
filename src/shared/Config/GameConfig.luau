@@ -49,13 +49,9 @@ local GameConfig = {
 	},
 
 	-- ซาเล้งขนกระสอบ (ได้ฟรีทุกคน) ดู VehicleService / client VehicleController
-	Saleng = {
-		Capacity = 3, -- ขนกระสอบได้กี่ใบ
-		MaxSpeed = 42, -- studs/วินาที (เดินปกติ 16)
+	Saleng = { -- ใช้ร่วมกันทุกคัน (ความเร็ว ความจุ ราคาแต่ละคันอยู่ใน VehicleConfig)
 		ReverseSpeed = 14,
-		Acceleration = 24,
 		Braking = 55,
-		TurnSpeed = 2.1, -- เรเดียน/วินาที
 		LoadDistance = 75, -- ซาเล้งจอดใกล้จุดขายไม่เกินนี้ ซื้อแล้วขึ้นรถให้เลย
 		SummonCooldown = 4,
 		FarDistance = 150, -- รถที่มีกระสอบอยู่ไกลกว่านี้ เรียกแล้วต้องรอ (กันรีเซ็ตตัวกลับร้านแล้วเรียกของตามมาทันที)

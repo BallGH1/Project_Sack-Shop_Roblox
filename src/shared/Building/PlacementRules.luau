@@ -153,6 +153,9 @@ function PlacementRules.Validate(plot: Instance, def, entry, cframe: CFrame, ign
 				end
 			end
 		end
+		if def.FrontEdge and (entry.Rot % 2 == 1 or entry.Z - hz > -ShopGrid.Half + 2) then
+			return false, "ต้องวางติดถนนหน้าแปลง หันหัวออกถนน"
+		end
 		local hit = firstOverlap(cframe, def.Size, folders(plot, { "Furniture", "Walls" }), ignore)
 		if hit then
 			return false, overlapReason(hit)

@@ -25,6 +25,8 @@ local LOAD_ORDER = {
 	"NPCService", -- คนเดินผ่าน ลูกค้า คิดเงิน ต่อราคา
 	"StaffService", -- พนักงานที่เดินทำงานในร้าน
 	"ManageService", -- จ้างคน โฆษณา ป้ายเปิดปิดร้าน สรุปยอด
+	"DeliveryService", -- กระดานงานส่งของ คนรับของ ไรเดอร์
+	"ParkingService", -- ลูกค้าขับรถมาจอดหน้าร้าน
 	"VehicleService", -- ซาเล้งขนกระสอบ (หลัง SackService และ NPCService: ใช้ collision group ของลูกค้า)
 }
 

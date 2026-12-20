@@ -47,6 +47,9 @@ export type FurnitureDef = {
 	Patience: number?,
 	SackCapacity: number?,
 	ShirtCapacity: number?,
+	MaxCount: number?, -- มีได้ร้านละกี่อัน
+	FrontEdge: boolean?, -- ต้องวางชิดขอบแปลงฝั่งถนน
+	Reward: string?, -- หมวดเสื้อที่ต้องสะสมครบถึงจะได้ (ของรางวัล วางฟรี ไม่มีขาย)
 }
 
 export type Category = {
@@ -462,7 +465,7 @@ local Furniture = {
 ---------------------------------------------------------------------
 
 function Furniture.BeautyOf(def: FurnitureDef): number
-	if def.Category ~= "Decor" then
+	if def.Category ~= "Decor" or def.Role == "Parking" then
 		return 0
 	end
 	return math.max(1, math.round((def.Price / 25) ^ 0.72))

@@ -1429,7 +1429,7 @@ local function finish(entry: PlotEntry)
 	table.clear(connections)
 
 	-- ปุ่ม "เสียง" ในแถบซ้าย เปิดหน้าต่างตั้งค่าเสียงตัวเดิม (เพลงเล่นต่อตามค่าที่ผู้เล่นตั้งไว้)
-	local _, setSoundActive = HudController:AddButton(5, "Sound", "เสียง", Enum.KeyCode.M, Color3.fromRGB(120, 86, 200), function()
+	local _, setSoundActive = HudController:AddButton(9, "Sound", "เสียง", Enum.KeyCode.M, Color3.fromRGB(120, 86, 200), function()
 		settingsWindow:Toggle()
 	end)
 	settingsWindow.Opened:Connect(function()

@@ -1,21 +1,15 @@
 -- SalengBuilder: สร้างโมเดลซาเล้งขนกระสอบ (สามล้อ กระบะไม้อยู่หน้า คนขับนั่งหลัง)
---
--- จุดอ้างอิง: พื้นถนน y = 0, หน้ารถ = -Z
---   Root (PrimaryPart) กล่องล่องหน ใช้ชนกับโลกชิ้นเดียว ลอยพ้นพื้น 1 stud (ขึ้นขอบฟุตบาทได้) ชิ้นอื่นเชื่อมติด Root
---   Seat                VehicleSeat ของเจ้าของ
---   BedSpot1..N         จุดวางกระสอบบนกระบะ (กลางก้นกระสอบ) SackService ใช้
---   WheelFL/FR/R, Steer ชิ้นที่ client หมุนเพื่อความสวยงาม (Weld ชื่อเดียวกับชิ้น อยู่ใน Root)
+-- โครงสร้างของรถ (Root, Seat, BedSpot, ล้อ) ดู VehicleKit
+
+local VehicleKit = require(script.Parent.VehicleKit)
 
 local SalengBuilder = {}
-
-SalengBuilder.RootHeight = 2 -- ระยะกลาง Root ถึงพื้นถนน
 
 local C = {
 	Frame = Color3.fromRGB(44, 120, 116),
 	Wood = Color3.fromRGB(158, 116, 76),
 	WoodDark = Color3.fromRGB(116, 82, 54),
 	Rust = Color3.fromRGB(132, 88, 62),
-	Tire = Color3.fromRGB(38, 38, 42),
 	Rim = Color3.fromRGB(186, 190, 196),
 	Saddle = Color3.fromRGB(62, 44, 36),
 	Red = Color3.fromRGB(206, 72, 58),
@@ -25,85 +19,8 @@ local C = {
 local M = Enum.Material
 
 function SalengBuilder.Build(capacity: number): Model
-	local model = Instance.new("Model")
-	model.Name = "Saleng"
-
-	local root = Instance.new("Part")
-	root.Name = "Root"
-	root.Size = Vector3.new(5, 2, 9.6)
-	root.CFrame = CFrame.new(0, SalengBuilder.RootHeight, 0)
-	root.Transparency = 1
-	root.CustomPhysicalProperties = PhysicalProperties.new(1, 0, 0, 100, 100) -- ลื่น ไม่เกาะกำแพง
-	root.CanQuery = false
-	root.Parent = model
-	model.PrimaryPart = root
-
-	-- ลูกค้า NPC หาทางเดินผ่านรถที่จอดได้ (ตัวรถไม่ชนลูกค้า ดู VehicleService)
-	local pass = Instance.new("PathfindingModifier")
-	pass.PassThrough = true
-	pass.Parent = root
-
-	local function style(p: BasePart, name: string, cframe: CFrame, color: Color3, material: Enum.Material)
-		p.Name = name
-		p.CFrame = cframe
-		p.Color = color
-		p.Material = material
-		p.CanCollide = false
-		p.CanTouch = false
-		p.CanQuery = false
-		p.Massless = true
-		p.Parent = model
-	end
-	local function fix(base: BasePart, p: BasePart)
-		local weld = Instance.new("WeldConstraint")
-		weld.Part0 = base
-		weld.Part1 = p
-		weld.Parent = p
-	end
-	-- ชิ้นหมุนได้: ใช้ Weld (มี C0) แทน WeldConstraint
-	local function hinge(p: BasePart)
-		local weld = Instance.new("Weld")
-		weld.Name = p.Name
-		weld.Part0 = root
-		weld.Part1 = p
-		weld.C0 = root.CFrame:ToObjectSpace(p.CFrame)
-		weld.Parent = root
-	end
-	local function box(name: string, size: Vector3, cframe: CFrame, color: Color3, material: Enum.Material): Part
-		local p = Instance.new("Part")
-		p.Size = size
-		style(p, name, cframe, color, material)
-		fix(root, p)
-		return p
-	end
-	local function tube(name: string, diameter: number, a: Vector3, b: Vector3, color: Color3, material: Enum.Material)
-		local p = Instance.new("Part")
-		p.Shape = Enum.PartType.Cylinder
-		p.Size = Vector3.new((b - a).Magnitude, diameter, diameter)
-		local up = if math.abs((b - a).Unit.Y) > 0.99 then Vector3.zAxis else Vector3.yAxis
-		style(p, name, CFrame.lookAt((a + b) / 2, b, up) * CFrame.Angles(0, math.pi / 2, 0), color, material)
-		fix(root, p)
-	end
-	-- ชิ้นที่เกาะกับชิ้นหมุน (ซี่ล้อ ดุมล้อ แฮนด์) ให้หมุนตามไปด้วย
-	local function attachTo(base: BasePart, name: string, shape: Enum.PartType, size: Vector3, offset: CFrame, color: Color3, material: Enum.Material)
-		local p = Instance.new("Part")
-		p.Shape = shape
-		p.Size = size
-		style(p, name, base.CFrame * offset, color, material)
-		fix(base, p)
-	end
-	local function wheel(name: string, position: Vector3)
-		local tire = Instance.new("Part")
-		tire.Shape = Enum.PartType.Cylinder -- แกนทรงกระบอก = X = เพลาล้อ
-		tire.Size = Vector3.new(0.42, 2.6, 2.6)
-		style(tire, name, CFrame.new(position), C.Tire, M.SmoothPlastic)
-		hinge(tire)
-		attachTo(tire, "Rim", Enum.PartType.Cylinder, Vector3.new(0.46, 2, 2), CFrame.identity, C.Rim, M.Metal)
-		attachTo(tire, "Hub", Enum.PartType.Cylinder, Vector3.new(0.62, 0.5, 0.5), CFrame.identity, C.Rust, M.Metal)
-		for i = 0, 2 do
-			attachTo(tire, "Spoke", Enum.PartType.Block, Vector3.new(0.5, 1.9, 0.14), CFrame.Angles(math.rad(i * 60), 0, 0), C.Frame, M.Metal)
-		end
-	end
+	local kit = VehicleKit.New("Saleng", Vector3.new(5, 2, 9.6))
+	local box, tube, style, hinge, attachTo = kit.Box, kit.Tube, kit.Style, kit.Hinge, kit.AttachTo
 
 	-- กระบะไม้ด้านหน้า
 	local bedTop = 2.2
@@ -152,30 +69,19 @@ function SalengBuilder.Build(capacity: number): Model
 		box("Umbrella", Vector3.new(2.1, 0.1, 2.5), cframe, if i % 2 == 0 then C.Red else C.Cream, M.SmoothPlastic)
 	end
 
-	wheel("WheelFL", Vector3.new(-2.85, 1.3, bedZ))
-	wheel("WheelFR", Vector3.new(2.85, 1.3, bedZ))
-	wheel("WheelR", Vector3.new(0, 1.3, 3.8))
+	kit.Wheel("WheelFL", Vector3.new(-2.85, 1.3, bedZ), 2.6, 0.42, C.Frame)
+	kit.Wheel("WheelFR", Vector3.new(2.85, 1.3, bedZ), 2.6, 0.42, C.Frame)
+	kit.Wheel("WheelR", Vector3.new(0, 1.3, 3.8), 2.6, 0.42, C.Frame)
 
-	local seat = Instance.new("VehicleSeat")
-	seat.Size = Vector3.new(1.2, 0.4, 1.4)
-	seat.HeadsUpDisplay = false
-	seat.Torque = 0
-	seat.MaxSpeed = 0
-	style(seat, "Seat", CFrame.new(0, 2.85, 3), C.Saddle, M.SmoothPlastic)
-	fix(root, seat)
+	kit.Seat(Vector3.new(0, 2.85, 3), C.Saddle)
 
 	-- กระสอบ 2 ใบเรียงข้างกัน (หมุน 90°) ใบที่ 3 ซ้อนบน
-	local spots = {
+	kit.BedSpots({
 		CFrame.new(-1.25, bedTop, bedZ) * CFrame.Angles(0, math.pi / 2, 0),
 		CFrame.new(1.25, bedTop, bedZ) * CFrame.Angles(0, math.pi / 2, 0),
 		CFrame.new(0, bedTop + 2.5, bedZ),
-	}
-	for index = 1, math.min(capacity, #spots) do
-		local spot = box("BedSpot" .. index, Vector3.new(0.2, 0.2, 0.2), spots[index], C.Wood, M.SmoothPlastic)
-		spot.Transparency = 1
-		spot:SetAttribute("SpotIndex", index)
-	end
-	return model
+	}, capacity)
+	return kit.Model
 end
 
 return SalengBuilder

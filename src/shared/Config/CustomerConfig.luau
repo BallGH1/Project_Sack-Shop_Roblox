@@ -95,6 +95,16 @@ CustomerConfig.Kinds = {
 	{ Id = "Star", Name = "คนดัง", Icon = "🕶️", Color = Color3.fromRGB(255, 200, 64), Stars = 5, Weight = 9, MaxItems = 3, BuyBoost = 0.2, NoHaggle = true },
 } :: { CustomerKind }
 
+-- ลูกค้าที่ขับรถมา (ต้องมีที่จอดรถลูกค้า) ตั้งใจมาซื้อ กระเป๋าหนัก
+CustomerConfig.Driver = { Id = "Driver", Name = "ขับรถมา", Icon = "🚗", Color = Color3.fromRGB(96, 168, 232), Stars = 1, Weight = 0, MaxItems = 3, BuyBoost = 0.25, NoHaggle = true } :: CustomerKind
+CustomerConfig.Parking = {
+	Interval = { 35, 65 }, -- ช่องว่างแล้วกี่วินาทีถึงลุ้นว่ามีรถเข้ามาไหม
+	ChanceBoost = 1.6, -- โอกาสเข้า = โอกาสของคนเดินผ่าน x เท่านี้
+	Speed = 26, -- ความเร็วรถลูกค้าหน้าร้าน (studs/วินาที)
+	RoadX = 110, -- โผล่มาจากถนนห่างกลางแปลงเท่านี้
+	RoadZ = -100, -- แนวถนน (พิกัด local ของแปลง)
+}
+
 ---------------------------------------------------------------------
 -- ต่อราคาหน้าเคาน์เตอร์
 ---------------------------------------------------------------------

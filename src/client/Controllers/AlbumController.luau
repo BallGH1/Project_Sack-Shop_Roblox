@@ -215,7 +215,7 @@ function AlbumController:Start()
 	list.Parent = scroll
 	Theme.Padding(scroll, 2, 4)
 
-	local _, setActive = HudController:AddButton(3, "Album", "อัลบั้ม", Enum.KeyCode.H, Color3.fromRGB(47, 111, 224), function()
+	local _, setActive = HudController:AddButton(6, "Album", "อัลบั้ม", Enum.KeyCode.H, Color3.fromRGB(47, 111, 224), function()
 		window:Toggle()
 	end)
 	window.Opened:Connect(function()
