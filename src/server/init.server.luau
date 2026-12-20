@@ -19,6 +19,7 @@ local LOAD_ORDER = {
 	"WashService", -- เครื่องซักผ้า (ของตกแต่ง + ร้านซักผ้าในเมือง)
 	"SewService", -- ร้านเย็บผ้า: ซ่อมรอยขาด/ผ้ายืดด้วยมินิเกม
 	"NPCService",
+	"VehicleService", -- ซาเล้งขนกระสอบ (หลัง SackService และ NPCService: ใช้ collision group ของลูกค้า)
 }
 
 local services = {}

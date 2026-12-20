@@ -28,15 +28,14 @@ local GameConfig = {
 	},
 
 	Sacks = {
-		SlotCount = 10, -- จุดวางกระสอบในโรงงาน
-		InitialSpawnCount = 4, -- เปิดเซิร์ฟมาแล้วมีกระสอบรอเลย
-		SpawnIntervalMin = 30, -- วินาที: สุ่มเกิดกระสอบใหม่ทุก Min..Max
-		SpawnIntervalMax = 60,
-		DespawnTime = 180, -- วินาที: กระสอบที่ไม่มีใครซื้อจะหายไป
+		SlotCount = 10, -- จุดวางกระสอบในโรงงาน (แบ่งให้กระสอบทุกแบบเท่า ๆ กัน มีของตลอด)
+		RestockDelay = 5, -- วินาที: ซื้อไปแล้วมีใบใหม่แบบเดียวกันมาแทน
 		BuyHoldDuration = 0.4, -- กด E ค้างกี่วินาทีถึงจะซื้อ
 		BuyDistance = 8, -- studs
 		CarryWalkSpeedMultiplier = 0.7, -- แบกแล้วเดินช้าลงเหลือ 70%
-		MaxPendingSacks = 4, -- วางกระสอบรอเปิดในร้านได้สูงสุด (โซนเทปเหลือง)
+		MaxStored = 24, -- เก็บกระสอบในร้านได้สูงสุด รวมกรอบเทป (4) กับชั้นทุกอัน
+		PityOpens = 5, -- เปิดแบบเดียวกันติดกันเท่านี้ใบไม่เจอ Rare ขึ้นไป ใบถัดไปการันตี 1 ตัว
+		RescueCooldown = 60, -- วินาที: เว้นระยะการแจกกระสอบฟรีให้คนที่หมดตัว
 		OpenHoldDuration = 0.8, -- กด E ค้างเพื่อเปิดกระสอบ
 		-- โมเดลกระสอบอัดก้อน (art/sacks/Bale.obj) ใส่ ID หลังอัปโหลด / 0 = ใช้กล่องสีแบบเดิม
 		-- texture แต่ละชนิดใส่ใน SackTypes.TextureId
@@ -45,7 +44,22 @@ local GameConfig = {
 	},
 
 	Shirts = {
-		InventoryCapacity = 60, -- จำนวนเสื้อสูงสุดในคลัง (ขยายได้ใน Phase 4)
+		InventoryCapacity = 60, -- จำนวนเสื้อในคลังตอนเริ่ม (เพิ่มด้วยตู้เก็บเสื้อ)
+		MaxInventoryCapacity = 200,
+	},
+
+	-- ซาเล้งขนกระสอบ (ได้ฟรีทุกคน) ดู VehicleService / client VehicleController
+	Saleng = {
+		Capacity = 3, -- ขนกระสอบได้กี่ใบ
+		MaxSpeed = 42, -- studs/วินาที (เดินปกติ 16)
+		ReverseSpeed = 14,
+		Acceleration = 24,
+		Braking = 55,
+		TurnSpeed = 2.1, -- เรเดียน/วินาที
+		LoadDistance = 75, -- ซาเล้งจอดใกล้จุดขายไม่เกินนี้ ซื้อแล้วขึ้นรถให้เลย
+		SummonCooldown = 4,
+		FarDistance = 150, -- รถที่มีกระสอบอยู่ไกลกว่านี้ เรียกแล้วต้องรอ (กันรีเซ็ตตัวกลับร้านแล้วเรียกของตามมาทันที)
+		FarDelay = 20,
 	},
 
 	Shop = {

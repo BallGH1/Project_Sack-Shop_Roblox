@@ -7,6 +7,7 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
+local GameConfig = require(Config:WaitForChild("GameConfig"))
 local Rarities = require(Config:WaitForChild("Rarities"))
 local SackTypes = require(Config:WaitForChild("SackTypes"))
 local UI = script.Parent.Parent:WaitForChild("UI")
@@ -269,6 +270,20 @@ local function buildDropRateWindow()
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = scroll
 	Theme.Padding(scroll, 2, 4)
+
+	-- กันดวงซวย: บอกเงื่อนไขให้ชัดในหน้าเดียวกับอัตราสุ่ม
+	Theme.Text(scroll, {
+		LayoutOrder = 0,
+		Size = UDim2.new(1, -8, 0, 0),
+		AutomaticSize = Enum.AutomaticSize.Y, -- จอแคบตัดเป็นหลายบรรทัด
+		TextWrapped = true,
+		TextSize = 15,
+		TextColor3 = Theme.Colors.Muted,
+		Text = ("กันดวงซวย: เปิดกระสอบแบบเดียวกันติดกัน %d ใบแล้วไม่เจอ Rare ขึ้นไปเลย ใบที่ %d การันตี Rare ขึ้นไปอย่างน้อย 1 ตัว"):format(
+			GameConfig.Sacks.PityOpens,
+			GameConfig.Sacks.PityOpens + 1
+		),
+	})
 
 	for index, sackType in SackTypes.GetEnabled() do
 		local card = Instance.new("Frame")

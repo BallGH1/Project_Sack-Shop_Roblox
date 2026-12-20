@@ -6,9 +6,11 @@
 --
 -- RarityWeights : เปอร์เซ็นต์ รวมกันต้องได้ 100
 -- Condition     : สุ่มแบบสามเหลี่ยม (Min..Max โดยออกใกล้ Mode บ่อยสุด) -> กระสอบแพง Mode สูงกว่า
--- SpawnWeight   : น้ำหนักการเกิดที่โรงงาน (เทียบกันเฉพาะกระสอบที่ Enabled)
--- IsRare        : เกิดแล้วประกาศทั้งเซิร์ฟ + นับถอยหลังก่อนซื้อได้ (Phase 2)
--- Enabled       : MVP เปิดแค่ 3 แบบแรก
+-- IsRare        : กระสอบหายาก (ยังไม่ได้ใช้)
+-- Enabled       : ขายที่โกดังไหม (จุดวางในโกดังเรียงตามราคา ดู SackService)
+--
+-- ตัวเลขชุดนี้มาจากการจำลอง: โอกาสขาดทุนต่อใบ 0 / 10 / 19 / 16 / 7 % กำไรเฉลี่ย ~600 / 2,800 / 8,400 / 26,000 / 50,000
+--   (ซักและซ่อมแล้ว ขายที่ 90% ของมูลค่าจริง ยังไม่หักค่าซ่อม)
 
 local Rarities = require(script.Parent.Rarities)
 
@@ -19,7 +21,6 @@ export type SackType = {
 	ShirtCount: number,
 	RarityWeights: { [string]: number },
 	Condition: { Min: number, Max: number, Mode: number },
-	SpawnWeight: number,
 	IsRare: boolean,
 	Enabled: boolean,
 	Color: Color3,
@@ -34,7 +35,6 @@ local List: { SackType } = {
 		ShirtCount = 5,
 		RarityWeights = { Common = 70, Uncommon = 25, Rare = 4.5, Epic = 0.5, Legendary = 0, Mythic = 0 },
 		Condition = { Min = 5, Max = 85, Mode = 40 },
-		SpawnWeight = 60,
 		IsRare = false,
 		Enabled = true,
 		Color = Color3.fromRGB(230, 225, 200),
@@ -44,10 +44,9 @@ local List: { SackType } = {
 		Id = "RawCotton",
 		DisplayName = "กระสอบผ้าดิบ",
 		Price = 1000,
-		ShirtCount = 6,
-		RarityWeights = { Common = 50, Uncommon = 33, Rare = 13, Epic = 3.5, Legendary = 0.5, Mythic = 0 },
+		ShirtCount = 7,
+		RarityWeights = { Common = 38, Uncommon = 38, Rare = 18, Epic = 5.3, Legendary = 0.7, Mythic = 0 },
 		Condition = { Min = 10, Max = 90, Mode = 50 },
-		SpawnWeight = 28,
 		IsRare = false,
 		Enabled = true,
 		Color = Color3.fromRGB(200, 180, 140),
@@ -57,10 +56,9 @@ local List: { SackType } = {
 		Id = "Import",
 		DisplayName = "กระสอบนำเข้า",
 		Price = 5000,
-		ShirtCount = 7,
-		RarityWeights = { Common = 30, Uncommon = 35, Rare = 25, Epic = 8, Legendary = 1.9, Mythic = 0.1 },
+		ShirtCount = 8,
+		RarityWeights = { Common = 14, Uncommon = 32, Rare = 34, Epic = 16, Legendary = 3.8, Mythic = 0.2 },
 		Condition = { Min = 15, Max = 95, Mode = 60 },
-		SpawnWeight = 10,
 		IsRare = false,
 		Enabled = true,
 		Color = Color3.fromRGB(90, 130, 200),
@@ -70,12 +68,11 @@ local List: { SackType } = {
 		Id = "Japan",
 		DisplayName = "กระสอบญี่ปุ่น",
 		Price = 20000,
-		ShirtCount = 8,
-		RarityWeights = { Common = 15, Uncommon = 30, Rare = 33, Epic = 16, Legendary = 5.5, Mythic = 0.5 },
+		ShirtCount = 10,
+		RarityWeights = { Common = 0, Uncommon = 14, Rare = 36, Epic = 36, Legendary = 13, Mythic = 1 },
 		Condition = { Min = 25, Max = 100, Mode = 70 },
-		SpawnWeight = 1.8,
 		IsRare = true,
-		Enabled = false,
+		Enabled = true,
 		Color = Color3.fromRGB(220, 60, 70),
 		TextureId = 136661330644123,
 	},
@@ -83,12 +80,11 @@ local List: { SackType } = {
 		Id = "VintageUSA",
 		DisplayName = "กระสอบวินเทจ USA",
 		Price = 80000,
-		ShirtCount = 10,
-		RarityWeights = { Common = 5, Uncommon = 20, Rare = 35, Epic = 27, Legendary = 11, Mythic = 2 },
+		ShirtCount = 14,
+		RarityWeights = { Common = 0, Uncommon = 0, Rare = 10, Epic = 49, Legendary = 40, Mythic = 1 },
 		Condition = { Min = 30, Max = 100, Mode = 78 },
-		SpawnWeight = 0.2,
 		IsRare = true,
-		Enabled = false,
+		Enabled = true,
 		Color = Color3.fromRGB(255, 200, 50),
 		TextureId = 108749083052622,
 	},

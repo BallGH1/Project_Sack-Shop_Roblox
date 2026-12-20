@@ -44,6 +44,9 @@
         "BuildAction": {
           "$className": "RemoteFunction"
         },
+        "VehicleAction": {
+          "$className": "RemoteFunction"
+        },
         "SaveSettings": {
           "$className": "RemoteEvent"
         }

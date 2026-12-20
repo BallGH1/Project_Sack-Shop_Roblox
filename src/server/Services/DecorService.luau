@@ -25,6 +25,7 @@ local ShopService = require(script.Parent.ShopService)
 local NPCService = require(script.Parent.NPCService)
 local BuildService = require(script.Parent.BuildService)
 local SackService = require(script.Parent.SackService)
+local InventoryService = require(script.Parent.InventoryService)
 
 local CONFIG = GameConfig.Decor
 
@@ -83,6 +84,27 @@ local function findCounter(data): (string?, any, any)
 		end
 	end
 	return nil, nil, nil
+end
+
+-- กระสอบที่ทั้งร้านเก็บได้ (กรอบเทป + ชั้นทุกอัน)
+local function sackCapacity(data): number
+	local total = 0
+	for _, entry in data.Furniture do
+		local def = Furniture.Get(entry.Type)
+		total += def and def.SackCapacity or 0
+	end
+	return total
+end
+
+-- มีที่แขวนขายชิ้นอื่นเหลือในร้านไหม (กันเก็บที่แขวนชิ้นสุดท้ายแล้วไม่มีเงินซื้อใหม่)
+local function hasOtherRack(data, exceptId: string): boolean
+	for id, entry in data.Furniture do
+		local def = id ~= exceptId and Furniture.Get(entry.Type)
+		if def and def.Slots > 0 then
+			return true
+		end
+	end
+	return false
 end
 
 -- เคาน์เตอร์ที่มีลูกค้ายืนต่อคิวอยู่ ห้ามย้าย/เก็บ (ลูกค้าจะยืนค้างที่เดิม)
@@ -148,6 +170,12 @@ local function place(player: Player, data, plot: Model, typeId: any, payload: an
 	end
 	if not oldId and countFurniture(data) >= CONFIG.MaxFurniture then
 		return false, ("วางของได้สูงสุด %d ชิ้น"):format(CONFIG.MaxFurniture)
+	end
+	if def.Role == "SackShelf" and sackCapacity(data) >= GameConfig.Sacks.MaxStored then
+		return false, ("เก็บกระสอบได้สูงสุด %d ใบต่อร้าน ชั้นเต็มโควตาแล้ว"):format(GameConfig.Sacks.MaxStored)
+	end
+	if def.Role == "ShirtCabinet" and InventoryService:GetCapacity(player) >= GameConfig.Shirts.MaxInventoryCapacity then
+		return false, ("คลังเสื้อใหญ่สุดแล้ว (%d ตัว)"):format(GameConfig.Shirts.MaxInventoryCapacity)
 	end
 	local entry = PlacementRules.Sanitize(def, payload)
 	if not entry then
@@ -219,8 +247,8 @@ local function move(player: Player, data, plot: Model, id: any, payload: any): (
 	model:PivotTo(cframe)
 	model:SetAttribute("WallKey", newEntry.Wall)
 	ShopService:SetupFurnitureSlots(player, plot, id, model, def) -- วาดเสื้อตามตำแหน่งใหม่
-	if def.Role == "SackZone" then
-		SackService:RepositionPlaced(player) -- กระสอบที่วางรอเปิดย้ายตามกรอบ
+	if def.SackCapacity then
+		SackService:RepositionPlaced(player) -- กระสอบที่เก็บอยู่ย้ายตามกรอบ/ชั้น
 	end
 	return true, "ย้าย" .. def.DisplayName .. "แล้ว"
 end
@@ -243,6 +271,18 @@ local function remove(player: Player, data, plot: Model, id: any): (boolean, str
 	if data.Washing and data.Washing[id] then
 		return false, "ในเครื่องยังมีผ้าอยู่ เก็บผ้าออกก่อนนะ"
 	end
+	if def.Role == "Counter" then
+		return false, "ร้านต้องมีเคาน์เตอร์ ซื้ออันใหม่มาเปลี่ยนแทนได้เลย"
+	end
+	if def.Slots > 0 and not hasOtherRack(data, id) then
+		return false, "นี่คือที่แขวนขายชิ้นสุดท้าย ซื้อชิ้นใหม่ก่อนแล้วค่อยเก็บนะ"
+	end
+	if def.ShirtCapacity and InventoryService:GetShirtCount(player) > InventoryService:GetCapacity(player, id) then
+		return false, "เสื้อในคลังเยอะเกินกว่าจะเก็บตู้นี้ ขายเสื้อออกก่อนนะ"
+	end
+	if def.SackCapacity and not SackService:VacateStorage(player, id) then
+		return false, "ยังไม่มีที่ว่างพอให้ย้ายกระสอบบนชั้นนี้ เปิดกระสอบก่อนนะ"
+	end
 	local returned = ShopService:ClearFurnitureSlots(player, id, def.Slots)
 	data.Furniture[id] = nil
 	local model = getFolder(plot):FindFirstChild(id)
@@ -256,9 +296,6 @@ local function remove(player: Player, data, plot: Model, id: any): (boolean, str
 	local message = if refund > 0 then "ขาย" .. def.DisplayName .. "คืน ได้ " .. formatMoney(refund) else "เก็บ" .. def.DisplayName .. "ออกแล้ว"
 	if returned > 0 then
 		message ..= (" (เสื้อ %d ตัวกลับเข้าคลัง)"):format(returned)
-	end
-	if def.Role == "Counter" then
-		message ..= "  ไม่มีเคาน์เตอร์ ลูกค้าจะจ่ายเงินไม่ได้ ซื้อใหม่ได้ในหมวดเคาน์เตอร์"
 	end
 	return true, message
 end
@@ -306,10 +343,12 @@ local function restore(player: Player)
 		end
 	end
 	ShopService:RestoreDisplay(player)
+	plot:SetAttribute("Restored", true) -- ของในร้านวางครบแล้ว (SackService รอสัญญาณนี้)
 end
 
 local function onPlotReleased(player: Player, plot: Model)
 	lastAction[player] = nil
+	plot:SetAttribute("Restored", nil)
 	local folder = plot:FindFirstChild("Furniture")
 	if folder then
 		folder:ClearAllChildren()

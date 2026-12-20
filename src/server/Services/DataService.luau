@@ -62,7 +62,9 @@ local function newTemplate()
 			MusicOn = true,
 			MusicVolume = 0.5,
 		},
-		PendingSacks = {}, -- กระสอบที่วางในร้านแล้วแต่ยังไม่เปิด: { {Id, TypeId}, ... }
+		PendingSacks = {}, -- กระสอบที่เก็บในร้านแต่ยังไม่เปิด: { {Id, TypeId, F = furnitureId ที่เก็บ, I = ช่อง}, ... }
+		Cargo = {}, -- กระสอบที่ซื้อแล้วแต่ยังไม่ถึงร้าน (บนหลัง / บนซาเล้ง): { {Id, TypeId}, ... }
+		Pity = {}, -- [sackTypeId] = เปิดติดกันกี่ใบแล้วที่ไม่เจอ Rare ขึ้นไป
 		Land = {}, -- ช่องที่ดินที่เป็นเจ้าของ: ["cx,cz"] = { F = แบบพื้น } (ดู BuildService)
 		Walls = {}, -- ผนัง/ประตู/หน้าต่าง: ["h:i,j" | "v:i,j"] = { K = ชนิด, S = แบบ, C = สี?, Free? }
 		Roofs = {}, -- หลังคา: ["cx,cz"] = { S = แบบ, C = สี? }
@@ -82,21 +84,21 @@ local function newTemplate()
 	}
 end
 
--- ร้านเริ่มต้น ให้ครั้งเดียวตอนเริ่มเกม: ที่ดิน 6x6 ช่อง + ห้องสำเร็จรูป (BuildConfig) + ของตกแต่งเริ่มต้น (Furniture.Starter)
+-- ร้านเริ่มต้น ให้ครั้งเดียวตอนเริ่มเกม: ลานหน้าร้าน + เพิงเก่า (BuildConfig.Starter*) + ของเริ่มต้น (Furniture.Starter)
 -- ของพวกนี้ได้ฟรี (Free) ทุบ/เก็บแล้วไม่ได้เงินคืน
 local function giveStarterShop(data: { [string]: any })
 	if data.StarterGiven then
 		return
 	end
 	data.StarterGiven = true
-	local s = BuildConfig.StartCells
-	for cx = s.MinX, s.MaxX do
-		for cz = s.MinZ, s.MaxZ do
-			data.Land[("%d,%d"):format(cx, cz)] = { F = "Concrete" }
-		end
+	for key, floor in BuildConfig.StarterFloors do
+		data.Land[key] = { F = floor.S, C = floor.C }
 	end
-	for key, kind in BuildConfig.StarterWalls do
-		data.Walls[key] = { K = kind, S = "Plaster", Free = true }
+	for key, wall in BuildConfig.StarterWalls do
+		data.Walls[key] = { K = wall.K, S = wall.S, C = wall.C, Free = true }
+	end
+	for key, roof in BuildConfig.StarterRoofs do
+		data.Roofs[key] = { S = roof.S, C = roof.C, Free = true }
 	end
 	for _, item in Furniture.Starter do
 		if data.Furniture[item.Key] == nil then

@@ -15,6 +15,7 @@ local LOAD_ORDER = {
 	"SewController", -- ร้านเย็บผ้า: เลือกเสื้อ + มินิเกมเย็บ + แอนิเมชันจักร
 	"FountainController", -- น้ำพุวงเวียน: ไฟเปลี่ยนสี + จังหวะน้ำ
 	"AlbumController",
+	"VehicleController", -- ขับซาเล้ง + ปุ่มเรียกรถ
 	"TrainController", -- รถไฟสินค้าวิ่งเข้าจอดสถานี (ภาพล้วน)
 }
 

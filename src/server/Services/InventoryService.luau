@@ -4,6 +4,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
+local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local DataService = require(script.Parent.DataService)
 local ShirtGenerator = require(script.Parent.Parent.Modules.ShirtGenerator)
 
@@ -12,8 +13,17 @@ local InventoryService = {}
 local REQUEST_COOLDOWN = 0.3
 local lastRequest: { [Player]: number } = {}
 
-function InventoryService:GetCapacity(_player: Player): number
-	return GameConfig.Shirts.InventoryCapacity
+-- ความจุคลัง = ค่าเริ่มต้น + ตู้เก็บเสื้อทุกตู้ในร้าน (without = id ของชิ้นที่ไม่นับ ใช้ตอนเช็คก่อนเก็บตู้)
+function InventoryService:GetCapacity(player: Player, without: string?): number
+	local data = DataService:GetData(player)
+	local capacity = GameConfig.Shirts.InventoryCapacity
+	for id, entry in if data then data.Furniture else {} do
+		local def = id ~= without and Furniture.Get(entry.Type)
+		if def and def.ShirtCapacity then
+			capacity += def.ShirtCapacity
+		end
+	end
+	return math.min(capacity, GameConfig.Shirts.MaxInventoryCapacity)
 end
 
 function InventoryService:GetShirtCount(player: Player): number

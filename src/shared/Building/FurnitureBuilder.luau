@@ -87,6 +87,12 @@ local function slot(model: Model, index: number, cframe: CFrame, hangOffset: num
 	end
 end
 
+-- จุดวางกระสอบ: CFrame = กลางก้นกระสอบ (SackService วางกระสอบตามจุดนี้)
+local function sackSpot(model: Model, index: number, cframe: CFrame)
+	local p = hidden(model, "SackSpot" .. index, Vector3.new(0.2, 0.2, 0.2), cframe)
+	p:SetAttribute("SpotIndex", index)
+end
+
 ---------------------------------------------------------------------
 -- แต่ละแบบ
 ---------------------------------------------------------------------
@@ -604,6 +610,71 @@ function builders.SackZone(model: Model, size: Vector3)
 	strip("TapeLeft", Vector3.new(w, h, 8 - w * 2), -half, 0)
 	strip("TapeRight", Vector3.new(w, h, 8 - w * 2), half, 0)
 	strip("ZoneFill", Vector3.new(8 - w * 2, h / 2, 8 - w * 2), 0, 0, 0.85)
+	local index = 0
+	for _, sz in { -2, 2 } do
+		for _, sx in { -2, 2 } do
+			index += 1
+			sackSpot(model, index, CFrame.new(sx, bottom, sz))
+		end
+	end
+end
+
+-- ชั้นเก็บกระสอบ 2 ชั้น: เสาเหล็กทาสี + พื้นไม้ + คานส้มแบบชั้นโกดัง
+local function sackShelf(model: Model, size: Vector3, columns: number)
+	local bottom = -size.Y / 2
+	local blue, orange = Color3.fromRGB(62, 92, 140), Color3.fromRGB(222, 120, 50)
+	local hx, hz = size.X / 2 - 0.15, size.Z / 2 - 0.15
+	local bays = columns / 2
+	for bay = 0, bays do
+		local x = -hx + bay * (hx * 2 / bays)
+		for _, z in { -hz, hz } do
+			part(model, "Post", Vector3.new(0.3, size.Y, 0.3), CFrame.new(x, 0, z), blue, M.Metal)
+		end
+		part(model, "Brace", Vector3.new(0.16, 0.16, hz * 2), CFrame.new(x, bottom + 2.4, 0), blue, M.Metal, false)
+	end
+	local index = 0
+	for level = 0, 1 do
+		local y = bottom + 0.45 + level * 3.35
+		part(model, "Deck", Vector3.new(hx * 2, 0.2, size.Z - 0.3), CFrame.new(0, y, 0), C.Pallet, M.Planks)
+		for _, z in { -hz, hz } do
+			part(model, "Beam", Vector3.new(hx * 2, 0.4, 0.18), CFrame.new(0, y - 0.1, z), orange, M.Metal)
+		end
+		for column = 1, columns do
+			index += 1
+			local x = (column - (columns + 1) / 2) * (hx * 2 / columns)
+			sackSpot(model, index, CFrame.new(x, y + 0.1, 0))
+		end
+	end
+end
+
+function builders.SackShelfSmall(model: Model, size: Vector3)
+	sackShelf(model, size, 2)
+end
+
+function builders.SackShelfLarge(model: Model, size: Vector3)
+	sackShelf(model, size, 4)
+end
+
+-- ตู้เหล็กบานคู่เก็บเสื้อ มีช่องลมและพับผ้าวางบนหลังตู้
+function builders.ShirtCabinet(model: Model, size: Vector3)
+	local bottom = -size.Y / 2
+	local steel, dark = Color3.fromRGB(126, 148, 142), Color3.fromRGB(84, 102, 98)
+	local h = size.Y - 1.2
+	local y = bottom + 0.3 + h / 2
+	part(model, "Base", Vector3.new(size.X - 0.4, 0.3, size.Z - 0.4), CFrame.new(0, bottom + 0.15, 0.05), dark, M.Metal)
+	part(model, "Body", Vector3.new(size.X - 0.1, h, size.Z - 0.3), CFrame.new(0, y, 0.1), steel, M.Metal)
+	local face = -size.Z / 2 + 0.2
+	for _, side in { -1, 1 } do
+		local x = side * (size.X / 4 - 0.05)
+		part(model, "Door", Vector3.new(size.X / 2 - 0.25, h - 0.3, 0.12), CFrame.new(x, y, face), steel:Lerp(Color3.new(1, 1, 1), 0.12), M.Metal, false)
+		for i = 0, 3 do
+			part(model, "Vent", Vector3.new(1.1, 0.07, 0.04), CFrame.new(x, y + h / 2 - 0.7 - i * 0.2, face - 0.07), dark, M.Metal, false)
+		end
+		part(model, "Handle", Vector3.new(0.12, 0.8, 0.14), CFrame.new(side * 0.28, y, face - 0.1), C.Chrome, M.Metal, false)
+	end
+	for i, color in CLOTHES do
+		part(model, "Folded", Vector3.new(1.7 - i * 0.08, 0.2, 1.3), CFrame.new(-0.8, bottom + 0.3 + h + i * 0.2 - 0.1, 0.1) * CFrame.Angles(0, rad(i * 5 - 12), 0), color, M.Fabric, false)
+	end
 end
 
 ---------------------------------------------------------------------

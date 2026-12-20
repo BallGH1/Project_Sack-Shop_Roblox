@@ -147,8 +147,8 @@ function rollDefectsRaw(condition: number): { string }
 	end
 end
 
-function ShirtGenerator.RollOne(sackType): Shirt
-	local rarityName = rollRarity(sackType.RarityWeights)
+function ShirtGenerator.RollOne(sackType, weights: { [string]: number }?): Shirt
+	local rarityName = rollRarity(weights or sackType.RarityWeights)
 	local rarity = Rarities.Get(rarityName)
 	local template = rollTemplate(rarityName)
 
@@ -180,6 +180,36 @@ function ShirtGenerator.RollSack(sackType): { Shirt }
 	for _ = 1, sackType.ShirtCount do
 		table.insert(shirts, ShirtGenerator.RollOne(sackType))
 	end
+	return shirts
+end
+
+local function isRareUp(rarityName: string): boolean
+	return Rarities.Get(rarityName).Order >= Rarities.Get("Rare").Order
+end
+
+-- กันดวงซวย: pity[sackType.Id] = เปิดติดกันกี่ใบแล้วที่ไม่เจอ Rare ขึ้นไป
+--   ครบ limit แล้วใบนี้ยังไม่เจออีก → เปลี่ยนเสื้อ 1 ตัวเป็น Rare ขึ้นไป (สัดส่วนระหว่าง Rare..Mythic ตามกระสอบเดิม)
+function ShirtGenerator.RollSackWithPity(sackType, pity: { [string]: number }, limit: number): { Shirt }
+	local shirts = ShirtGenerator.RollSack(sackType)
+	for _, shirt in shirts do
+		if isRareUp(shirt.Rarity) then
+			pity[sackType.Id] = nil
+			return shirts
+		end
+	end
+	local misses = pity[sackType.Id] or 0
+	if misses < limit then
+		pity[sackType.Id] = misses + 1
+		return shirts
+	end
+	local weights = {}
+	for name, weight in sackType.RarityWeights do
+		if isRareUp(name) then
+			weights[name] = weight
+		end
+	end
+	shirts[rng:NextInteger(1, #shirts)] = ShirtGenerator.RollOne(sackType, weights)
+	pity[sackType.Id] = nil
 	return shirts
 end
 

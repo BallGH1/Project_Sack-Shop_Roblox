@@ -9,6 +9,8 @@
 -- Role       : (ไม่บังคับ) "Counter" = เคาน์เตอร์คิดเงิน ลูกค้า NPC มาต่อคิวจ่ายเงินที่นี่ (มีได้ร้านละ 1 อัน)
 --                         "Washer"  = เครื่องซักผ้า ซักเสื้อที่มีคราบได้ Capacity ตัว ใช้เวลา Duration วินาที
 --                         "SackZone" = กรอบเทปเหลืองวางกระสอบรอเปิด (มีได้ร้านละ 1 อัน)
+--                         "SackShelf" = ชั้นเก็บกระสอบ · "ShirtCabinet" = ตู้เก็บเสื้อ (เพิ่มความจุคลัง)
+--   SackCapacity = เก็บกระสอบได้กี่ใบ (SackZone / SackShelf) · ShirtCapacity = เพิ่มคลังเสื้อกี่ตัว
 -- Unique     : (ไม่บังคับ) มีได้ร้านละ 1 อัน
 -- Fixed      : (ไม่บังคับ) ย้ายได้แต่เก็บ/ขายคืนไม่ได้
 -- Hidden     : (ไม่บังคับ) ไม่ขายในแผงตกแต่ง (ได้จากของเริ่มต้นเท่านั้น)
@@ -43,6 +45,8 @@ export type FurnitureDef = {
 	Group: string?,
 	MaxCustomers: number?,
 	Patience: number?,
+	SackCapacity: number?,
+	ShirtCapacity: number?,
 }
 
 local GameConfig = require(script.Parent.GameConfig)
@@ -64,6 +68,7 @@ local Categories: { Category } = {
 	{ Id = "Wall", DisplayName = "ติดผนัง", IconKey = "CatWall", Color = Color3.fromRGB(226, 150, 50) },
 	{ Id = "Counter", DisplayName = "เคาน์เตอร์", IconKey = "CatCounter", Color = Color3.fromRGB(170, 90, 200) },
 	{ Id = "Machines", DisplayName = "เครื่องจักร", IconKey = "CatMachines", Color = Color3.fromRGB(70, 160, 200) },
+	{ Id = "Storage", DisplayName = "ที่เก็บของ", IconKey = "CatStorage", Color = Color3.fromRGB(150, 112, 72) },
 	{ Id = "Decor", DisplayName = "ของแต่งร้าน", IconKey = "CatDecor", Color = Color3.fromRGB(96, 160, 90), Groups = { "ต้นไม้", "แสงไฟ", "เฟอร์นิเจอร์", "รูปและป้าย", "พรม", "ของโชว์", "นอกร้าน" } },
 }
 
@@ -145,6 +150,7 @@ local List: { FurnitureDef } = {
 		PriceBonus = 0,
 		Category = "Counter",
 		Role = "SackZone",
+		SackCapacity = 4,
 		Unique = true,
 		Fixed = true,
 		Hidden = true,
@@ -414,13 +420,20 @@ for _, def in require(script.Parent.FurnitureCatalog) do
 	table.insert(List, def :: any)
 end
 
--- ของเริ่มต้นของผู้เล่นใหม่ (ได้ฟรี ขายคืนไม่ได้เงิน) วางในห้องเริ่มต้น
+-- ของเริ่มต้นของผู้เล่นใหม่ (ได้ฟรี ขายคืนไม่ได้เงิน) ตัวร้าน x -20..30, z -60..-30 · ลานหน้าร้าน z -80..-60
 --   X/Z = ตำแหน่ง local ของแปลง (ดู Shared/Building/ShopGrid), Rot หมุนทีละ 90°
 --   Key = id ของชิ้นนั้นในข้อมูลผู้เล่น (ห้ามเปลี่ยน ไม่งั้นผู้เล่นเก่าจะได้ซ้ำ)
+--   ฝั่งซ้ายของลาน (x -20..0) เว้นไว้จอดซาเล้ง ของเก่าทิ้งกองไว้ฝั่งขวา
 local Starter = {
-	{ Key = "starter-counter", Type = "PalletCounter", X = -12, Z = -50, Rot = 0 },
-	{ Key = "starter-rack", Type = "RustyRack", X = 27.5, Z = -62, Rot = 1 },
-	{ Key = "starter-sackzone", Type = "SackZone", X = 12, Z = -49, Rot = 0 },
+	{ Key = "starter-counter", Type = "PalletCounter", X = -12, Z = -37.5, Rot = 0 },
+	{ Key = "starter-rack", Type = "RustyRack", X = 27.5, Z = -45, Rot = 1 },
+	{ Key = "starter-sackzone", Type = "SackZone", X = 12, Z = -35.5, Rot = 0 },
+	{ Key = "starter-junk-tires", Type = "TireStack", X = 27.5, Z = -62.5, Rot = 0 },
+	{ Key = "starter-junk-drum", Type = "OilDrum", X = 24, Z = -62.5, Rot = 0 },
+	{ Key = "starter-junk-crate", Type = "WoodCrate", X = 20.5, Z = -62.5, Rot = 0 },
+	{ Key = "starter-junk-pallet", Type = "WoodPallet", X = 27, Z = -67, Rot = 1 },
+	{ Key = "starter-junk-chair", Type = "PlasticChair", X = -18, Z = -44.5, Rot = 3 },
+	{ Key = "starter-junk-lantern", Type = "Lantern", X = 4, Z = -32, Rot = 0 },
 }
 
 local ById: { [string]: FurnitureDef } = {}

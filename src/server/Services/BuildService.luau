@@ -384,18 +384,22 @@ local function removeRoofs(player: Player, data, plot: Model, rawKeys: any): (bo
 	if not keys then
 		return false, "ตำแหน่งไม่ถูกต้อง"
 	end
-	local count = 0
+	local count, paid = 0, 0
 	for _, key in keys do
-		if data.Roofs[key] then
+		local entry = data.Roofs[key]
+		if entry then
 			data.Roofs[key] = nil
 			count += 1
+			if not entry.Free then
+				paid += 1 -- หลังคาเก่าที่ได้ฟรีตอนเริ่มเกม รื้อแล้วไม่ได้เงิน
+			end
 		end
 	end
 	if count == 0 then
 		return false, "ไม่มีหลังคาให้รื้อ"
 	end
 	rebuildRoofs(plot, data)
-	local refund = math.floor(BuildConfig.PriceOf("Roof") * REFUND_RATE) * count
+	local refund = math.floor(BuildConfig.PriceOf("Roof") * REFUND_RATE) * paid
 	if refund > 0 then
 		DataService:AddMoney(player, refund, "SellRoof")
 	end

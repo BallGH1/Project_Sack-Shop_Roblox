@@ -39,9 +39,13 @@ local BuildConfig = {
 	WindowBottom = 3.5, -- ขอบล่างหน้าต่าง (จากพื้น)
 	WindowTop = 9,
 
-	-- ร้านเริ่มต้น 5x4 ช่อง (50x40) ติดถนน ประตูใหญ่อยู่ช่องกลางด้านหน้า (cx = 8)
-	StartCells = { MinX = 6, MaxX = 10, MinZ = 0, MaxZ = 3 },
-	SpawnX = 5, -- จุดเกิด (local x ของแปลง) ตรงหน้าประตูใหญ่ด้านใน
+	-- ที่ดินเริ่มต้น 5x5 ช่อง (50x50): ลานดินหน้าร้านลึก 2 ช่อง (ที่จอดซาเล้ง/รถลูกค้า) + เพิงเก่า 5x3 ช่องด้านหลัง
+	StartCells = { MinX = 6, MaxX = 10, MinZ = 0, MaxZ = 4 },
+	StartRoomZ = 2, -- แถวแรกของตัวร้าน (แถวก่อนหน้านี้ = ลานหน้าร้าน)
+	StartDoorX = 8, -- ประตูใหญ่อยู่ช่องกลางด้านหน้า
+	SpawnX = 5, -- จุดเกิด (local x ของแปลง) ในลาน หันหน้าเข้าประตูใหญ่
+	ParkingX = -12, -- ที่จอดซาเล้งในลานหน้าร้าน (local x, z ของแปลง)
+	ParkingZ = -70,
 
 	LandBasePrice = 250, -- ช่องแรกที่ซื้อเพิ่ม
 	LandPriceStep = 25, -- ทุกช่องที่ซื้อไปแล้วทำให้ช่องต่อไปแพงขึ้นเท่านี้
@@ -161,6 +165,7 @@ local Styles: { [string]: { Style } } = {
 	},
 	Floor = {
 		{ Id = "Concrete", Name = "ปูนขัด", Material = "Concrete", Color = rgb(176, 170, 160), Price = 10 },
+		{ Id = "Dirt", Name = "ดินลูกรัง", Material = "Sand", Color = rgb(172, 132, 92), Price = 10 },
 		{ Id = "Rubber", Name = "แผ่นยาง", Material = "Rubber", Color = rgb(74, 78, 84), Price = 20 },
 		{ Id = "Grass", Name = "หญ้า", Material = "Grass", Color = rgb(96, 146, 70), Price = 20 },
 		{ Id = "Brick", Name = "อิฐปูพื้น", Material = "Pavement", Color = rgb(170, 120, 96), Price = 25 },
@@ -275,21 +280,48 @@ function BuildConfig.ValidColorIndex(colorIndex: any): boolean
 	return type(colorIndex) == "number" and colorIndex == math.floor(colorIndex) and colorIndex >= 0 and colorIndex <= #Palette
 end
 
--- ห้องเริ่มต้น: ผนังรอบ StartCells ประตูใหญ่ช่องกลางด้านหน้า หน้าต่างสองข้าง
+-- ร้านเริ่มต้น: เพิงปะผุ (สังกะสี + ไม้อัด + หลังคาโหว่) ตั้งใจให้ดูโทรมจนอยากรีบอัปเกรด ทุกชิ้นได้ฟรี ทุบแล้วไม่ได้เงินคืน
 --   key ของขอบ: "h:i,j" = ขอบแนวนอน (ตามแกน X) ที่เส้น z = j จากมุม i ถึง i+1
 --               "v:i,j" = ขอบแนวตั้ง (ตามแกน Z) ที่เส้น x = i จากมุม j ถึง j+1
-local StarterWalls: { [string]: string } = {}
+--   K = ชนิด, S = วัสดุ, C = สีใน Palette (ไม่มี = สีเดิมของวัสดุ)
+export type StarterPiece = { K: string?, S: string, C: number? }
+local RoomZ = BuildConfig.StartRoomZ
+local StarterWalls: { [string]: StarterPiece } = {}
+local PATCHES = { "Tin", "Plywood", "Tin", "Tin", "Concrete" } -- สลับวัสดุไปเรื่อย ๆ ให้เหมือนปะจากของเหลือ
+local patch = 0
+local function starterWall(key: string)
+	patch += 1
+	StarterWalls[key] = { K = "Wall", S = PATCHES[(patch - 1) % #PATCHES + 1] }
+end
 for i = StartCells.MinX, StartCells.MaxX do
-	StarterWalls[("h:%d,%d"):format(i, StartCells.MinZ)] = "Wall"
-	StarterWalls[("h:%d,%d"):format(i, StartCells.MaxZ + 1)] = "Wall"
+	starterWall(("h:%d,%d"):format(i, RoomZ))
+	starterWall(("h:%d,%d"):format(i, StartCells.MaxZ + 1))
 end
-for j = StartCells.MinZ, StartCells.MaxZ do
-	StarterWalls[("v:%d,%d"):format(StartCells.MinX, j)] = "Wall"
-	StarterWalls[("v:%d,%d"):format(StartCells.MaxX + 1, j)] = "Wall"
+for j = RoomZ, StartCells.MaxZ do
+	starterWall(("v:%d,%d"):format(StartCells.MinX, j))
+	starterWall(("v:%d,%d"):format(StartCells.MaxX + 1, j))
 end
-StarterWalls[("h:%d,%d"):format(8, StartCells.MinZ)] = "BigDoor"
-StarterWalls[("h:%d,%d"):format(StartCells.MinX, StartCells.MinZ)] = "Window"
-StarterWalls[("h:%d,%d"):format(StartCells.MaxX, StartCells.MinZ)] = "Window"
+StarterWalls[("h:%d,%d"):format(BuildConfig.StartDoorX, RoomZ)] = { K = "BigDoor", S = "Plywood" }
+StarterWalls[("h:%d,%d"):format(StartCells.MinX, RoomZ)] = { K = "Window", S = "Tin" }
+StarterWalls[("h:%d,%d"):format(StartCells.MaxX, RoomZ)] = { K = "SmallWindow", S = "Plywood" }
+
+local StarterFloors: { [string]: StarterPiece } = {}
+local StarterRoofs: { [string]: StarterPiece } = {}
+local ROOF_HOLES = { ["7,4"] = true, ["9,2"] = true, ["10,4"] = true } -- ช่องที่หลังคาหลุดหายไปแล้ว
+for cx = StartCells.MinX, StartCells.MaxX do
+	for cz = StartCells.MinZ, StartCells.MaxZ do
+		local key = ("%d,%d"):format(cx, cz)
+		if cz < RoomZ then
+			StarterFloors[key] = { S = "Dirt" }
+		else
+			-- พื้นปูนเก่า ตรงที่หลังคาโหว่โดนฝนจนปูนร่อนเหลือแต่ดิน
+			StarterFloors[key] = { S = if ROOF_HOLES[key] then "Dirt" else "Concrete" }
+			if not ROOF_HOLES[key] then
+				StarterRoofs[key] = { S = if (cx + cz) % 4 == 0 then "Wood" else "Tin" }
+			end
+		end
+	end
+end
 
 local ById: { [string]: BuildItem } = {}
 -- ขนาดช่องเปิดของประตูแต่ละแบบ (กว้าง, สูง) ห้ามวางของขวาง
@@ -306,6 +338,8 @@ BuildConfig.Items = Items
 BuildConfig.ById = ById
 BuildConfig.Doors = Doors
 BuildConfig.StarterWalls = StarterWalls
+BuildConfig.StarterFloors = StarterFloors
+BuildConfig.StarterRoofs = StarterRoofs
 
 function BuildConfig.Get(id: any): BuildItem?
 	return if type(id) == "string" then ById[id] else nil

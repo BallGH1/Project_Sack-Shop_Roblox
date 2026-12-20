@@ -6,6 +6,7 @@
 
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local SackTypes = require(ReplicatedStorage.Shared.Config.SackTypes)
 local DataService = require(script.Parent.DataService)
 local SackService = require(script.Parent.SackService)
@@ -45,7 +46,7 @@ local function onOpenRequested(player: Player, sack)
 		return
 	end
 
-	local shirts = ShirtGenerator.RollSack(sackType)
+	local shirts = ShirtGenerator.RollSackWithPity(sackType, data.Pity, GameConfig.Sacks.PityOpens)
 	local public = InventoryService:AddShirts(player, shirts)
 	data.Stats.SacksOpened += 1
 

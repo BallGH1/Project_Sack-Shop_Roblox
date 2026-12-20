@@ -36,7 +36,7 @@ rojo serve                                   # เปิดค้างไว้
 - [x] Phase 1 ข้อ 1 — ล็อตร้าน 6 ล็อต (`PlotService`)
 - [x] Phase 1 ข้อ 2 — เงิน + DataStore + session lock (`DataService`)
 - [x] Phase 1 ข้อ 3 — Config: `Rarities`, `ShirtTemplates`, `SackTypes`, `GameConfig`
-- [x] Phase 1 ข้อ 4 — โรงงาน: spawn กระสอบ + ซื้อ + เดินแบก (`SackService`, `FactoryBuilder`)
+- [x] Phase 1 ข้อ 4 — โกดัง: กระสอบ 5 แบบมีของตลอด + ซื้อ + แบก/ขึ้นซาเล้ง (`SackService`, `FactoryBuilder`)
 - [x] Phase 1 ข้อ 5 — เปิดกระสอบ → สุ่มเสื้อ + คลังเสื้อ + หน้าอัตราสุ่ม (`SackOpenService`, `InventoryService`, `ShirtGenerator`)
 - [x] Phase 1 ข้อ 6 — วางขาย + ตั้งราคา + NPC หยิบเสื้อไปจ่ายที่เคาน์เตอร์ + กดคิดเงิน (`ShopService`, `NPCService`, `DisplayController`)
 - [x] ตกแต่งร้าน: ราวตากผ้า / ตู้โชว์ / กรอบรูป วางได้อิสระ ย้าย/ขายคืนได้ (`DecorService`, `DecorController`, `PlacementRules`)
@@ -44,6 +44,7 @@ rojo serve                                   # เปิดค้างไว้
 - [x] ของวางในร้าน 146 ชิ้น + โครงสร้าง 32 แบบ + วัสดุ 44 + สี 23 · หลักตั้งราคาอยู่หัวไฟล์ `Config/FurnitureCatalog` และ `Config/BuildConfig` · โมเดลอยู่ใน `Building/CatalogBuilder`
 - [x] ความสวยของร้าน: ของแต่งร้านทำให้ลูกค้ามาถี่ขึ้น (`Furniture.ShopBeauty`, ปรับ/ปิดที่ `GameConfig.Decor.BeautyMaxSpeedup`) · เคาน์เตอร์รุ่นดีรับลูกค้าพร้อมกันได้มากขึ้น
 - [x] ของแต่งร้านจากแมพ ( `ReplicatedStorage.FurnitureModels` สร้างด้วย `ServerStorage.MapTools.DecorImport` ใน place ไม่ได้อยู่ใน git)
+- [x] แผนคอเกม เฟส 1: ซาเล้งขน 3 ใบ (`VehicleService`, `SalengBuilder`, client `VehicleController`) · ชั้นกระสอบ/ตู้เก็บเสื้อ · กันดวงซวย · กันหมดตัว · ร้านเริ่มต้นแบบเพิงเก่ามีลานจอดรถ
 - [x] UI ใหม่ทั้งชุด (`UI/Theme`, `HudController`)
 - [ ] อนาคต — จ้างพนักงานแคชเชียร์ (เรียก `NPCService:CheckoutNext` อัตโนมัติ)
 

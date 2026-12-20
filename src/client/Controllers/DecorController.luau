@@ -1080,6 +1080,10 @@ local function itemFacts(def): { string }
 	elseif def.Role == "Washer" then
 		table.insert(facts, ("ซักได้ %d ตัว"):format(def.Capacity or 1))
 		table.insert(facts, ("รอบละ %d วิ"):format(def.Duration or 60))
+	elseif def.SackCapacity then
+		table.insert(facts, ("เก็บกระสอบ +%d ใบ"):format(def.SackCapacity))
+	elseif def.ShirtCapacity then
+		table.insert(facts, ("คลังเสื้อ +%d ตัว"):format(def.ShirtCapacity))
 	end
 	if def.PriceBonus and def.PriceBonus > 0 then
 		table.insert(facts, ("ขายแพงขึ้น %d%%"):format(math.floor(def.PriceBonus * 100 + 0.5)))
