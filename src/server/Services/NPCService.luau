@@ -102,8 +102,9 @@ local function pick<T>(list: { T }): T
 	return list[rng:NextInteger(1, #list)]
 end
 
-local function createCustomer(kind): Model?
+local function createCustomer(player: Player, kind): Model?
 	return NpcKit.Create({
+		Owner = player,
 		Label = if kind.Name then kind.Icon .. " " .. kind.Name else nil,
 		LabelColor = kind.Color,
 	})
@@ -427,6 +428,32 @@ local function haggleView(entry: QueueEntry)
 	}
 end
 
+-- สวนราคา: "Sold" ตกลง · "Final" ลูกค้าเสนอราคาสุดท้าย · "Walked" เดินหนี (byCashier = แคชเชียร์เป็นคนคุย)
+local function counterOffer(player: Player, entry: QueueEntry, action: string, byCashier: boolean?): string
+	local haggle = entry.Haggle :: Haggle
+	local npc = entry.Npc
+	local ask = if action == "Full" then entry.Total else midPrice(entry)
+	if ask <= haggle.Max then
+		say(npc, if action == "Full" then "ก็ได้ ยอมแล้ว!" else "โอเค ตกลงกันตรงนี้")
+		settle(player, entry, ask, byCashier)
+		return "Sold"
+	elseif ask - haggle.Max <= (entry.Total - haggle.Offer) * CustomerConfig.Haggle.NearMiss then
+		-- เกินใจไปนิดเดียว: เสนอราคาสุดท้าย
+		haggle.Offer = math.clamp(niceRound(haggle.Max), haggle.Offer, entry.Total)
+		haggle.Final = true
+		haggle.Line = "ให้ได้เท่านี้จริง ๆ ไม่ได้ก็ไม่เป็นไร"
+		entry.HoldUntil = os.clock() + CustomerConfig.Haggle.AnswerTime + 1
+		say(npc, "สุดท้ายแล้วนะ " .. formatMoney(haggle.Offer))
+		updateRegister(player)
+		return "Final"
+	end
+	entry.Refused = true
+	say(npc, "แพงไป ไม่เอาแล้ว!")
+	ShopScoreService:Record(player, "Haggle")
+	updateRegister(player)
+	return "Walked"
+end
+
 local function handleHaggle(player: Player, action: any): any
 	local queue = queues[player]
 	local entry = queue and queue[1]
@@ -455,51 +482,50 @@ local function handleHaggle(player: Player, action: any): any
 		return nil
 	end
 
-	local ask = if action == "Full" then entry.Total else midPrice(entry)
-	if ask <= haggle.Max then
-		say(npc, if action == "Full" then "ก็ได้ ยอมแล้ว!" else "โอเค ตกลงกันตรงนี้")
-		settle(player, entry, ask)
-		return { Done = true }
-	elseif ask - haggle.Max <= (entry.Total - haggle.Offer) * CustomerConfig.Haggle.NearMiss then
-		-- เกินใจไปนิดเดียว: เสนอราคาสุดท้าย
-		haggle.Offer = math.clamp(niceRound(haggle.Max), haggle.Offer, entry.Total)
-		haggle.Final = true
-		haggle.Line = "ให้ได้เท่านี้จริง ๆ ไม่ได้ก็ไม่เป็นไร"
-		entry.HoldUntil = os.clock() + CustomerConfig.Haggle.AnswerTime + 1
-		say(npc, "สุดท้ายแล้วนะ " .. formatMoney(haggle.Offer))
-		updateRegister(player)
-		return haggleView(entry)
-	end
-	entry.Refused = true
-	say(npc, "แพงไป ไม่เอาแล้ว!")
-	ShopScoreService:Record(player, "Haggle")
-	updateRegister(player)
-	return { Done = true, Walked = true }
+	local result = counterOffer(player, entry, action)
+	return if result == "Final" then haggleView(entry) else { Done = true, Walked = result == "Walked" or nil }
 end
 
--- คิดเงินลูกค้าคนแรกในคิว
---   เจ้าของกดปุ่มเอง: ถ้าลูกค้ากำลังต่อราคา จะเปิดหน้าต่างคุยราคาให้ก่อน
---   auto = true (แคชเชียร์ ดู StaffService): รับราคาที่ลูกค้าเสนอเลย
-function NPCService:CheckoutNext(player: Player, auto: boolean?): boolean
-	local queue = queues[player]
-	local first = queue and queue[1]
+-- เจ้าของกดคิดเงินลูกค้าคนแรกในคิว: ถ้าลูกค้ากำลังต่อราคา จะเปิดหน้าต่างคุยราคาให้ก่อน
+function NPCService:CheckoutNext(player: Player): boolean
+	local first = queues[player] and queues[player][1]
 	if not first or not first.Arrived or first.Paid or first.Refused then
 		return false
 	end
 	first.ServedAt = first.ServedAt or os.clock()
-	if first.Haggle and not auto then
+	if first.Haggle then
 		first.HoldUntil = os.clock() + CustomerConfig.Haggle.AnswerTime + 1
 		haggleRemote:FireClient(player, haggleView(first))
 		return false
 	end
-	return settle(player, first, if first.Haggle then first.Haggle.Offer else first.Total, auto)
+	return settle(player, first, first.Total)
 end
 
--- มีลูกค้ายืนรอคิดเงินอยู่ และเจ้าของไม่ได้กำลังคุยราคาด้วยไหม (แคชเชียร์ถามก่อนลงมือ)
-function NPCService:NeedsCashier(player: Player): boolean
-	local queue = queues[player]
-	local first = queue and queue[1]
-	return first ~= nil and first.Arrived and not first.Paid and not first.Refused and os.clock() >= first.HoldUntil
+-- แคชเชียร์คิดเงินให้ (StaffService) style = คำสั่ง Haggle ของเจ้าของ คืน "Sold" | "Walked" | nil
+--   ลูกค้าเสนอราคาสุดท้าย แคชเชียร์รับเลย (ดีกว่าปล่อยหลุด)
+function NPCService:CashierCheckout(player: Player, style: string): string?
+	local first = queues[player] and queues[player][1]
+	if not first or not first.Arrived or first.Paid or first.Refused then
+		return nil
+	end
+	first.ServedAt = first.ServedAt or os.clock()
+	local haggle = first.Haggle
+	if haggle and (style == "Mid" or style == "Full") and not haggle.Final then
+		local result = counterOffer(player, first, style, true)
+		if result ~= "Final" then
+			return result
+		end
+	end
+	return if settle(player, first, if haggle then haggle.Offer else first.Total, true) then "Sold" else nil
+end
+
+-- ลูกค้าที่ยืนรอคิดเงินอยู่ตอนนี้ (nil = ไม่มี หรือเจ้าของกำลังคุยราคาด้วย)
+function NPCService:GetWaiting(player: Player): { Haggle: boolean, Waited: number }?
+	local first = queues[player] and queues[player][1]
+	if not first or not first.Arrived or first.Paid or first.Refused or os.clock() < first.HoldUntil then
+		return nil
+	end
+	return { Haggle = first.Haggle ~= nil, Waited = os.clock() - (first.WaitingSince or os.clock()) }
 end
 
 local function ownerNearby(player: Player, plot: Model): boolean
@@ -886,7 +912,7 @@ end
 -- ลงจากรถที่ position เข้าร้านซื้อของ แล้วเดินกลับมาที่รถ (yield จนเสร็จ)
 function NPCService:VisitFromCar(player: Player, plot: Model, position: Vector3, lookAt: Vector3)
 	local kind = CustomerConfig.Driver
-	local npc = createCustomer(kind)
+	local npc = createCustomer(player, kind)
 	if not npc then
 		return
 	end
@@ -937,7 +963,7 @@ local function runPasser(player: Player, plot: Model)
 		end
 	end
 
-	local npc = createCustomer(kind)
+	local npc = createCustomer(player, kind)
 	if not npc then
 		return
 	end

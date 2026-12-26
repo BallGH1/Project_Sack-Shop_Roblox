@@ -9,7 +9,7 @@
 -- Role       : (ไม่บังคับ) "Counter" = เคาน์เตอร์คิดเงิน ลูกค้า NPC มาต่อคิวจ่ายเงินที่นี่ (มีได้ร้านละ 1 อัน)
 --                         "Washer"  = เครื่องซักผ้า ซักเสื้อที่มีคราบได้ Capacity ตัว ใช้เวลา Duration วินาที
 --                         "SackZone" = กรอบเทปเหลืองวางกระสอบรอเปิด (มีได้ร้านละ 1 อัน)
---                         "SackShelf" = ชั้นเก็บกระสอบ · "ShirtCabinet" = ตู้เก็บเสื้อ (เพิ่มความจุคลัง)
+--                         "SackShelf" = ชั้นเก็บกระสอบ · "ShirtCabinet" = ชั้นเก็บเสื้อ เห็นผ้าตามจำนวนจริง (StockService) (เพิ่มความจุคลัง)
 --   SackCapacity = เก็บกระสอบได้กี่ใบ (SackZone / SackShelf) · ShirtCapacity = เพิ่มคลังเสื้อกี่ตัว
 -- Unique     : (ไม่บังคับ) มีได้ร้านละ 1 อัน
 -- Fixed      : (ไม่บังคับ) ย้ายได้แต่เก็บ/ขายคืนไม่ได้
@@ -153,6 +153,22 @@ local List: { FurnitureDef } = {
 		Category = "Counter",
 		Role = "SackZone",
 		SackCapacity = 4,
+		Unique = true,
+		Fixed = true,
+		Hidden = true,
+	},
+	{
+		Id = "StockShelf",
+		DisplayName = "ชั้นเก็บเสื้อเก่า",
+		Description = "เสื้อในคลังอยู่บนชั้นนี้ คนจัดของมาหยิบจากตรงนี้ ย้ายเข้าห้องหลังร้านได้แต่เก็บไม่ได้",
+		Icon = "📦",
+		Price = 1,
+		Surface = "Floor",
+		Size = Vector3.new(7, 7, 2.6),
+		Slots = 0,
+		PriceBonus = 0,
+		Category = "Storage",
+		Role = "ShirtCabinet",
 		Unique = true,
 		Fixed = true,
 		Hidden = true,
@@ -430,6 +446,7 @@ local Starter = {
 	{ Key = "starter-counter", Type = "PalletCounter", X = -12, Z = -37.5, Rot = 0 },
 	{ Key = "starter-rack", Type = "RustyRack", X = 27.5, Z = -45, Rot = 1 },
 	{ Key = "starter-sackzone", Type = "SackZone", X = 12, Z = -35.5, Rot = 0 },
+	{ Key = "starter-stockshelf", Type = "StockShelf", X = 20.5, Z = -32, Rot = 0 },
 	{ Key = "starter-junk-tires", Type = "TireStack", X = 27.5, Z = -62.5, Rot = 0 },
 	{ Key = "starter-junk-drum", Type = "OilDrum", X = 24, Z = -62.5, Rot = 0 },
 	{ Key = "starter-junk-crate", Type = "WoodCrate", X = 20.5, Z = -62.5, Rot = 0 },

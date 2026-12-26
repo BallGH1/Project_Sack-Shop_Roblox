@@ -44,7 +44,7 @@ local GameConfig = {
 	},
 
 	Shirts = {
-		InventoryCapacity = 60, -- จำนวนเสื้อในคลังตอนเริ่ม (เพิ่มด้วยตู้เก็บเสื้อ)
+		InventoryCapacity = 60, -- จำนวนเสื้อในคลังตอนเริ่ม (อยู่บนชั้น StockShelf ที่ได้ฟรี เพิ่มด้วยชั้นในหมวดที่เก็บของ)
 		MaxInventoryCapacity = 200,
 	},
 

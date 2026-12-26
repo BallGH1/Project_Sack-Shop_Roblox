@@ -6,6 +6,7 @@
 -- ชื่อตัวนับ
 --   Joins เข้าเกม (ครั้ง) · Players คนไม่ซ้ำในวันนั้น · New คนใหม่ · D1 / D7 คนใหม่เมื่อวาน / 7 วันก่อนที่กลับมา
 --   Tut:Start, Tut:<ขั้น>, Tut:Done, Tut:Skip ทูทอเรียล
+--   TutSec:<ขั้น> / TutN:<ขั้น> วินาทีรวม / จำนวนครั้ง ที่ใช้ทำขั้นนั้น (หารกัน = เวลาเฉลี่ย)
 --   Quit:<ขั้น> ตอนออกเกมอยู่ขั้นไหน (ดู TutorialService:StageOf)
 --   Len:<ช่วง> เล่นนานเท่าไหร่ต่อครั้ง · Minutes นาทีรวม
 --   Sold ขายได้ (ตัว) · SoldBaht · Delivered · Opened · Sack:<แบบ> ซื้อกระสอบ · Spent เงินที่ใช้
@@ -23,6 +24,8 @@ local MetricsService = {}
 local STORE_NAME = "AdminMetrics_v1"
 local FLUSH_EVERY = 120
 local CACHE_TIME = 60
+local OLD_CACHE_TIME = 900 -- วันที่จบไปแล้วตัวเลขแทบไม่ขยับ เก็บไว้นาน (หน้าหลังบ้านอ่านทีละ 60 วัน)
+local MAX_STEP_TIME = 1800 -- วินาที: ทำขั้นเดียวนานกว่านี้ถือว่าวางเครื่องทิ้งไว้
 local DAY = 86400
 local TZ = 7 * 3600
 
@@ -34,6 +37,7 @@ local memory: { [string]: { [string]: number } } = {} -- ใช้แทน Data
 local pending: { [string]: { [string]: number } } = {}
 local cache: { [string]: { At: number, Counts: { [string]: number } } } = {}
 local joinedAt: { [Player]: number } = {}
+local stepAt: { [Player]: number } = {} -- เริ่มทำขั้นทูทอเรียลปัจจุบันเมื่อไหร่
 
 function MetricsService.DayKey(time: number?): string
 	return os.date("!%Y-%m-%d", (time or os.time()) + TZ) :: string
@@ -94,36 +98,51 @@ end
 -- อ่าน (หน้าหลังบ้าน)
 ---------------------------------------------------------------------
 
-local function readDay(day: string): { [string]: number }
+-- คืน (ตัวเลข, อ่านสำเร็จไหม) อ่านพลาดไม่จำไว้ จะได้ลองใหม่รอบหน้า ไม่กลายเป็นศูนย์ค้าง
+local function readDay(day: string): ({ [string]: number }, boolean)
 	local counts: { [string]: number } = {}
+	local good = true
 	if store then
 		local hit = cache[day]
-		if hit and os.clock() - hit.At < CACHE_TIME then
+		local life = if day == MetricsService.DayKey() then CACHE_TIME else OLD_CACHE_TIME
+		if hit and os.clock() - hit.At < life then
 			merge(counts, hit.Counts)
 		else
 			local ok, result = pcall(function()
 				return (store :: DataStore):GetAsync("d:" .. day)
 			end)
+			good = ok
 			local saved = if ok and type(result) == "table" then result else {}
-			cache[day] = { At = os.clock(), Counts = saved }
+			if ok then
+				cache[day] = { At = os.clock(), Counts = saved }
+			end
 			merge(counts, saved)
 		end
 	else
 		merge(counts, memory[day] or {})
 	end
 	merge(counts, pending[day] or {}) -- ที่ยังไม่ได้ส่งของเซิร์ฟนี้
-	return counts
+	return counts, good
 end
 
--- คืนสถิติย้อนหลัง days วัน (เก่า → ใหม่) { { Day = "2026-12-21", Counts = {...} }, ... }
+-- คืนสถิติย้อนหลัง days วัน (เก่า → ใหม่) { { Day = "2026-12-21", Counts = {...} }, ... } และจำนวนวันที่อ่านไม่สำเร็จ
 function MetricsService:Read(days: number)
-	local result = {}
+	local result = table.create(days)
 	local now = os.time()
-	for i = days - 1, 0, -1 do
-		local day = MetricsService.DayKey(now - i * DAY)
-		table.insert(result, { Day = day, Counts = readDay(day) })
+	local waiting, failed = days, 0
+	for i = 1, days do
+		task.spawn(function() -- อ่านพร้อมกัน ไม่ต้องรอทีละวัน
+			local day = MetricsService.DayKey(now - (days - i) * DAY)
+			local counts, good = readDay(day)
+			result[i] = { Day = day, Counts = counts }
+			failed += if good then 0 else 1
+			waiting -= 1
+		end)
 	end
-	return result
+	while waiting > 0 do
+		task.wait()
+	end
+	return result, failed
 end
 
 function MetricsService:IsLive(): boolean
@@ -169,6 +188,7 @@ end
 local function onRelease(player: Player, data)
 	local started = joinedAt[player]
 	joinedAt[player] = nil
+	stepAt[player] = nil
 	if not started then
 		return
 	end
@@ -184,11 +204,19 @@ local function onRelease(player: Player, data)
 	add("Quit:" .. (if ok then stage else "?"))
 end
 
-local function onEvent(_player: Player, name: string, info)
+local function onEvent(player: Player, name: string, info)
 	if name == "TutorialStart" then
 		add("Tut:Start")
+		stepAt[player] = os.clock()
 	elseif name == "TutorialStep" then
 		add("Tut:" .. tostring(info.Id))
+		-- เวลาที่ใช้ทำขั้นนี้ (ออกแล้วเข้าใหม่กลางขั้นไม่นับ เพราะไม่รู้เวลาเริ่ม)
+		local since = stepAt[player]
+		if since then
+			add("TutSec:" .. tostring(info.Id), math.floor(math.min(os.clock() - since, MAX_STEP_TIME)))
+			add("TutN:" .. tostring(info.Id))
+		end
+		stepAt[player] = os.clock()
 	elseif name == "TutorialDone" then
 		add("Tut:Done")
 	elseif name == "TutorialSkipped" then

@@ -1,5 +1,5 @@
 -- ManageController: หน้าต่าง "จัดการร้าน" (ปุ่ม "จัดการ" แถบซ้าย หรือกด N)
---   แท็บพนักงาน โฆษณา รถ สรุปยอด (เดินไปที่ร้านขายรถก็เปิดแท็บรถได้) · ข้อมูลและการตัดสินใจอยู่ที่ server (Remotes.ManageAction)
+--   แท็บพนักงาน (UI/StaffPage) โฆษณา รถ สรุปยอด (เดินไปที่ร้านขายรถก็เปิดแท็บรถได้) · ข้อมูลและการตัดสินใจอยู่ที่ server (Remotes.ManageAction)
 -- และใบสรุปตอนกลับถึงร้าน (Remotes.AwaySummary) + ป้ายนับถอยหลังช่วงคนแห่ด้านบนจอ
 
 local Players = game:GetService("Players")
@@ -13,6 +13,7 @@ local StaffConfig = require(Config:WaitForChild("StaffConfig"))
 local VehicleConfig = require(Config:WaitForChild("VehicleConfig"))
 local UI = script.Parent.Parent:WaitForChild("UI")
 local Kit = require(UI:WaitForChild("Kit"))
+local StaffPage = require(UI:WaitForChild("StaffPage"))
 local Theme = require(UI:WaitForChild("Theme"))
 local HudController = require(script.Parent:WaitForChild("HudController"))
 local NotificationController = require(script.Parent:WaitForChild("NotificationController"))
@@ -50,125 +51,6 @@ local function request(action: string, value: any?)
 		state = fresh
 		renderAll()
 	end
-end
-
----------------------------------------------------------------------
--- แท็บพนักงาน
----------------------------------------------------------------------
-
-local function statLine(role: StaffConfig.StaffRole, level: number): string
-	local text = role.StatText
-	for name, value in role.Stats[level] do
-		text = text:gsub("{" .. name .. "}", ("%g"):format(value))
-	end
-	return text
-end
-
--- แถวปุ่มเลือกได้ 1 อัน
-local function choiceRow(parent: Instance, y: number, title: string, options: { { Id: string, Name: string, Color: Color3? } }, action: string, current: () -> string)
-	Theme.Text(parent, { Position = UDim2.fromOffset(0, y), Size = UDim2.fromOffset(250, 34), TextSize = 16, Text = title })
-	local buttons = {}
-	for index, option in options do
-		local button = Theme.Button(parent, option.Name, "secondary", UDim2.fromOffset(112, 34))
-		button.Position = UDim2.fromOffset(256 + (index - 1) * 120, y)
-		button.TextSize = 16
-		buttons[option.Id] = button
-		button.Activated:Connect(function()
-			request(action, option.Id)
-		end)
-	end
-	table.insert(renderers, function()
-		for id, button in buttons do
-			Theme.SetButtonVariant(button, if id == current() then "primary" else "secondary")
-		end
-	end)
-end
-
-local function buildStaff(page: Frame)
-	for index, role in StaffConfig.Roles do
-		local column, row = (index - 1) % 2, (index - 1) // 2
-		local card = Kit.Panel(page, UDim2.new(column * 0.5, column * 6, 0, row * 186), UDim2.new(0.5, -6, 0, 176))
-		Kit.Badge(card, UDim2.fromOffset(12, 12), 52, role.Icon, role.Color)
-		Theme.Text(card, {
-			Position = UDim2.fromOffset(76, 10),
-			Size = UDim2.new(1, -90, 0, 26),
-			Font = Theme.Fonts.Title,
-			TextSize = 20,
-			Text = role.Name,
-		})
-		local level = Theme.Text(card, {
-			Position = UDim2.fromOffset(76, 37),
-			Size = UDim2.new(1, -90, 0, 24),
-			TextSize = 17,
-			TextColor3 = Theme.Colors.AccentDark,
-			Text = "",
-		})
-		local description = Theme.Text(card, {
-			Position = UDim2.fromOffset(14, 68),
-			Size = UDim2.new(1, -28, 0, 56),
-			TextSize = 15,
-			TextWrapped = true,
-			TextYAlignment = Enum.TextYAlignment.Top,
-			Font = Theme.Fonts.Body,
-			TextColor3 = Theme.Colors.Muted,
-			Text = "",
-		})
-		local buy = Theme.Button(card, "", "success", UDim2.new(1, -124, 0, 38))
-		buy.AnchorPoint = Vector2.new(0, 1)
-		buy.Position = UDim2.new(0, 12, 1, -10)
-		buy.TextSize = 17
-		buy.Activated:Connect(function()
-			request("Hire", role.Id)
-		end)
-		local toggle = Theme.Button(card, "พักก่อน", "secondary", UDim2.fromOffset(92, 38))
-		toggle.AnchorPoint = Vector2.new(1, 1)
-		toggle.Position = UDim2.new(1, -12, 1, -10)
-		toggle.TextSize = 16
-		toggle.Activated:Connect(function()
-			request("Toggle", role.Id)
-		end)
-		table.insert(renderers, function()
-			local entry = state.Staff[role.Id]
-			toggle.Visible = entry ~= nil
-			buy.Size = if entry then UDim2.new(1, -124, 0, 38) else UDim2.new(1, -24, 0, 38)
-			local money = player:GetAttribute("Money") or 0
-			if not entry then
-				level.Text = "ส่วนแบ่ง " .. role.CutText
-				description.Text = role.Description
-				buy.Text = "จ้าง " .. Theme.FormatMoney(role.HirePrice)
-				Theme.SetButtonVariant(buy, if money >= role.HirePrice then "success" else "secondary")
-				return
-			end
-			level.Text = string.rep("●", entry.Level) .. string.rep("○", StaffConfig.MaxLevel - entry.Level) .. (if entry.Off then "  พักอยู่" else "")
-			toggle.Text = if entry.Off then "ให้ทำงาน" else "พักก่อน"
-			local text = "ตอนนี้ " .. statLine(role, entry.Level)
-			if entry.Level < StaffConfig.MaxLevel then
-				text ..= "\nเลเวลหน้า " .. statLine(role, entry.Level + 1)
-				local price = StaffConfig.PriceOf(role, entry.Level + 1)
-				buy.Text = ("เลเวล %d  %s"):format(entry.Level + 1, Theme.FormatMoney(price))
-				Theme.SetButtonVariant(buy, if money >= price then "success" else "secondary")
-			else
-				buy.Text = "เลเวลเต็มแล้ว"
-				Theme.SetButtonVariant(buy, "secondary")
-			end
-			description.Text = text .. "\nส่วนแบ่ง " .. role.CutText
-		end)
-	end
-
-	local bands = {}
-	for _, button in CustomerConfig.PriceButtons do
-		table.insert(bands, { Id = button.Id, Name = button.Name })
-	end
-	choiceRow(page, 378, "คนจัดของตั้งราคาแบบ", bands, "Band", function()
-		return state.Band
-	end)
-	local keeps = {}
-	for _, name in StaffConfig.KeepOptions do
-		table.insert(keeps, { Id = name, Name = name })
-	end
-	choiceRow(page, 418, "ห้ามแตะเสื้อตั้งแต่ระดับ", keeps, "Keep", function()
-		return state.Keep
-	end)
 end
 
 ---------------------------------------------------------------------
@@ -334,6 +216,9 @@ local function bookLines(book: { [string]: number }): { { any } }
 		if count and count > 0 then
 			table.insert(lines, { role.Icon, role.Name .. WORK_TEXT[role.Id]:format(count), Theme.Colors.Text })
 		end
+	end
+	if (book.Markdowns or 0) > 0 then
+		table.insert(lines, { "🏷️", ("ลดราคาตัวที่ลูกค้าบ่นว่าแพง %d ครั้ง"):format(book.Markdowns), Theme.Colors.Text })
 	end
 	local lost = {}
 	for id, reason in CustomerConfig.Reasons do
@@ -527,7 +412,7 @@ function ManageController:Start()
 		Subtitle = "จ้างคนมาช่วย แล้วออกไปหาของได้สบายใจ",
 		Glyph = "Shop",
 		GlyphColor = Color3.fromRGB(192, 94, 72),
-		MaxSize = Vector2.new(860, 608),
+		MaxSize = Vector2.new(900, 652),
 	})
 	local pages
 	selectTab, pages = Kit.Tabs(window.Body, {
@@ -540,7 +425,15 @@ function ManageController:Start()
 			task.spawn(vehicleRequest, "Get")
 		end
 	end)
-	buildStaff(pages.Staff)
+	StaffPage.Build(pages.Staff, {
+		State = function()
+			return state
+		end,
+		Request = request,
+		OnRender = function(render)
+			table.insert(renderers, render)
+		end,
+	})
 	buildAds(pages.Ads)
 	buildVehicles(pages.Vehicles)
 	buildSummary(pages.Summary)

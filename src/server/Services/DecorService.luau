@@ -18,6 +18,7 @@ local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local FurnitureBuilder = require(ReplicatedStorage.Shared.Building.FurnitureBuilder)
 local PlacementRules = require(ReplicatedStorage.Shared.Building.PlacementRules)
+local ShopGrid = require(ReplicatedStorage.Shared.Building.ShopGrid)
 local PathCheck = require(ReplicatedStorage.Shared.Building.PathCheck)
 local OwnerProps = require(script.Parent.Parent.Modules.OwnerProps)
 local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
@@ -298,7 +299,7 @@ local function remove(player: Player, data, plot: Model, id: any): (boolean, str
 		return false, "นี่คือที่แขวนขายชิ้นสุดท้าย ซื้อชิ้นใหม่ก่อนแล้วค่อยเก็บนะ"
 	end
 	if def.ShirtCapacity and InventoryService:GetShirtCount(player) > InventoryService:GetCapacity(player, id) then
-		return false, "เสื้อในคลังเยอะเกินกว่าจะเก็บตู้นี้ ขายเสื้อออกก่อนนะ"
+		return false, "เสื้อในคลังเยอะเกินกว่าจะเก็บชั้นนี้ ขายเสื้อออกก่อนนะ"
 	end
 	if def.SackCapacity and not SackService:VacateStorage(player, id) then
 		return false, "ยังไม่มีที่ว่างพอให้ย้ายกระสอบบนชั้นนี้ เปิดกระสอบก่อนนะ"
@@ -346,6 +347,55 @@ end
 -- Player lifecycle
 ---------------------------------------------------------------------
 
+-- ชั้นเก็บเสื้อฟรี: ร้านที่เซฟไว้ก่อนมีชั้นนี้ หาที่ว่างในร้านวางให้ (ในร่มก่อน) ไม่มีที่ว่างเลยรอเข้าเกมรอบหน้า
+local function giveStockShelf(player: Player, data, plot: Model)
+	local def = Furniture.Get("StockShelf")
+	if not def or hasType(data, def.Id) then
+		return
+	end
+	local spots = {}
+	for key in data.Land do
+		local cx, cz = ShopGrid.ParseCell(key)
+		if cx and cz then
+			local x, z = ShopGrid.CellCenter(cx, cz)
+			for dx = -4, 4, 2 do
+				for dz = -4, 4 do -- ละเอียดกว่าแนวลึก จะได้ชิดผนังหลัง
+					for rot = 0, 3 do
+						-- ในร่มก่อน แล้วลึกเข้าไปหลังร้าน
+						table.insert(spots, { X = x + dx, Z = z + dz, Rot = rot, Score = (if data.Roofs[key] then 1000 else 0) + z + dz - rot * 0.1 })
+					end
+				end
+			end
+		end
+	end
+	table.sort(spots, function(a, b)
+		return a.Score > b.Score
+	end)
+	local pathChecks = 0
+	for index, spot in spots do
+		local entry = PlacementRules.Sanitize(def, spot) :: any
+		local cframe = entry and PlacementRules.ResolveEntry(plot, def, entry)
+		if cframe and PlacementRules.Validate(plot, def, entry, cframe) then
+			pathChecks += 1
+			if keepsPath(plot, def, cframe) then
+				entry.Free = true
+				local id = HttpService:GenerateGUID(false)
+				data.Furniture[id] = entry
+				spawnFurniture(player, plot, id, entry)
+				return
+			elseif pathChecks >= 12 then
+				return
+			end
+		end
+		if index % 400 == 0 then
+			task.wait()
+			if player.Parent == nil or hasType(data, def.Id) then
+				return
+			end
+		end
+	end
+end
+
 -- เข้าเกม: วางของตกแต่งกลับตามที่บันทึกไว้ แล้วให้ ShopService วาดเสื้อที่โชว์อยู่
 local function restore(player: Player)
 	local data = DataService:WaitForData(player)
@@ -362,6 +412,7 @@ local function restore(player: Player)
 			warn(("[DecorService] วางของตกแต่ง %s (%s) ของ %s ไม่ได้"):format(id, tostring(entry.Type), player.Name))
 		end
 	end
+	giveStockShelf(player, data, plot)
 	ShopService:RestoreDisplay(player)
 	plot:SetAttribute("Restored", true) -- ของในร้านวางครบแล้ว (SackService รอสัญญาณนี้)
 end

@@ -50,7 +50,7 @@ type Board = { Orders: { Order }, RefreshAt: number }
 local boards: { [Player]: Board } = {}
 local startedAt: { [Player]: { [string]: number } } = {} -- [orderId] = เวลาที่รับงาน (เข้าเกมใหม่ = ไม่มีโบนัสความไว)
 local receivers: { [Player]: { [string]: Model } } = {}
-local riders: { [Player]: { Model: Model, Busy: boolean, Plot: Model } } = {}
+local riders: { [Player]: { Model: Model, Busy: boolean, Plot: Model, Status: string } } = {}
 local lastAction: { [Player]: number } = {}
 local changed: RemoteEvent
 
@@ -268,9 +268,12 @@ end
 local function payOut(player: Player, data, entry, bonus: number, riderCut: number): number
 	local gross = entry.Order.Pay + bonus
 	local cut = math.floor(gross * riderCut)
+	LedgerService:Add(player, "Cut_Rider", cut)
 	local cleaner = entry.Shirt.CleanedBy and StaffConfig.Get("Cleaner")
 	if cleaner then
-		cut += math.floor(gross * cleaner.Cut)
+		local share = math.floor(gross * cleaner.Cut)
+		cut += share
+		LedgerService:Add(player, "Cut_Cleaner", share)
 	end
 	DataService:AddMoney(player, gross - cut, "Delivery")
 	data.Stats.Delivered += 1
@@ -399,18 +402,24 @@ end
 local BIKE_X = -27 -- จอดริมทางเท้าหน้าร้าน (พิกัด local ของแปลง)
 local BIKE_Z = -92
 
+local buildingRider: { [Player]: boolean } = {}
+
 local function buildRider(player: Player, plot: Model)
 	local role = StaffConfig.Get("Rider") :: any
 	local frame = ShopGrid.GetFrame(plot)
-	local npc = frame and NpcKit.Create({ Shirt = role.Color, Pants = role.Pants, Label = role.Icon .. " " .. role.Name, LabelColor = role.Color:Lerp(Color3.new(1, 1, 1), 0.55), NoHair = true })
+	local npc = frame and NpcKit.Create({ Owner = player, Role = role, Shirt = role.Color, Pants = role.Pants, Label = role.Icon .. " " .. role.Name, LabelColor = role.Color:Lerp(Color3.new(1, 1, 1), 0.55), NoHair = true })
 	if not npc or not frame then
+		return
+	end
+	if not player.Parent or PlotService:GetPlot(player) ~= plot then
+		npc:Destroy() -- เจ้าของออกไประหว่างโหลดชุด
 		return
 	end
 	local bike = CarBuilder.Bike(role.Color)
 	bike:SetAttribute("OwnerUserId", player.UserId)
 	bike.Parent = Mover.Folder()
 	-- นั่งคร่อมมอเตอร์ไซค์: ยึดทั้งตัวไว้กับที่แล้วให้รถพาไป
-	NpcKit.Wear(npc, "Head", Vector3.new(1.4, 0.9, 1.4), CFrame.new(0, 0.42, 0), role.Color, Enum.PartType.Ball)
+	NpcKit.Helmet(npc, role.Color)
 	npc.Name = "Rider"
 	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart
 	local humanoid = npc:FindFirstChildOfClass("Humanoid") :: Humanoid
@@ -431,7 +440,7 @@ local function buildRider(player: Player, plot: Model)
 	end
 	local at = Mover.Ground(frame:PointToWorldSpace(Vector3.new(BIKE_X, 1, BIKE_Z)))
 	bike:PivotTo(CFrame.lookAt(at, at + frame.RightVector))
-	riders[player] = { Model = bike, Busy = false, Plot = plot }
+	riders[player] = { Model = bike, Busy = false, Plot = plot, Status = "รองานที่กระดาน" }
 end
 
 local function dropRider(player: Player)
@@ -445,6 +454,7 @@ end
 -- ขับออกจากหน้าร้านไปส่ง หายไปตามเวลาจริง แล้วขับกลับมา
 local function deliverByRider(player: Player, rider, entry)
 	rider.Busy = true
+	rider.Status = "กำลังไปส่งที่" .. PLACES[entry.Order.Place].Name
 	local data = DataService:GetData(player)
 	local frame = ShopGrid.GetFrame(rider.Plot) :: CFrame
 	local level = math.clamp(data.Staff.Rider.Level, 1, StaffConfig.MaxLevel)
@@ -482,27 +492,52 @@ local function updateRider(player: Player, plot: Model)
 	if not data or not hired then
 		return
 	end
+	if hired.Off then
+		-- ให้พัก: ส่งงานที่ถืออยู่ให้เสร็จก่อนค่อยกลับบ้าน
+		if riders[player] and not riders[player].Busy then
+			dropRider(player)
+		end
+		return
+	end
 	if not riders[player] then
-		buildRider(player, plot)
+		if not buildingRider[player] then
+			buildingRider[player] = true
+			task.spawn(function() -- โหลดชุดนาน ไม่ให้ร้านอื่นรอ
+				local ok, err = pcall(buildRider, player, plot)
+				buildingRider[player] = nil
+				if not ok then
+					warn("[DeliveryService] เรียกไรเดอร์ไม่ได้: " .. tostring(err))
+				end
+			end)
+		end
+		return
 	end
 	local rider = riders[player]
-	if not rider or rider.Busy or hired.Off then
+	if not rider or rider.Busy then
 		return
 	end
 	local board = getBoard(player, data)
+	local settings = data.StaffSettings
+	if #board.Orders <= (tonumber(StaffConfig.Order(settings, "Rider", "Leave")) or 0) then
+		rider.Status = "งานที่เหลือเก็บไว้ให้คุณ รอกระดานเปลี่ยน"
+		return
+	end
+	local takeAll = StaffConfig.Order(settings, "Rider", "Take") == "All"
 	local take = 1 - StaffConfig.Get("Rider").Cut
+	local cheap = 0 -- มีเสื้อตรงแต่ขายเองคุ้มกว่า
 	for index, order in board.Orders do
 		local best, bestValue = nil, math.huge
 		for _, shirt in data.Shirts do
-			if fits(order, shirt) and StaffService:MayTouch(player, shirt) then
+			if fits(order, shirt) and StaffService:MayTouch(player, shirt, "Rider") then
 				local value = ShirtRules.Estimate(shirt)
 				if value < bestValue then
 					best, bestValue = shirt, value
 				end
 			end
 		end
-		-- ส่งแล้วต้องคุ้มกว่าแขวนขายที่ร้าน
-		if best and order.Pay * take >= bestValue * 0.9 then
+		if best and not takeAll and order.Pay * take < bestValue * 0.9 then
+			cheap += 1
+		elseif best then
 			table.remove(board.Orders, index)
 			data.Shirts[best.Id] = nil
 			local entry = { Order = order, Shirt = best, Rider = true }
@@ -512,6 +547,18 @@ local function updateRider(player: Player, plot: Model)
 			return
 		end
 	end
+	rider.Status = if cheap > 0 then ("มี %d งานที่ค่าจ้างไม่คุ้ม เก็บเสื้อไว้ขายดีกว่า"):format(cheap) else "ไม่มีเสื้อที่ตรงกับงานบนกระดาน"
+end
+
+-- ไรเดอร์ทำอะไรอยู่ (ManageService) nil = ยังไม่มาทำงาน
+function DeliveryService:GetRiderStatus(player: Player): { Text: string, Stuck: boolean }?
+	local rider = riders[player]
+	local data = DataService:GetData(player)
+	if not rider or not data then
+		return nil
+	end
+	local leaving = rider.Busy and data.Staff.Rider and data.Staff.Rider.Off
+	return { Text = if leaving then "ส่งงานนี้เสร็จแล้วจะกลับบ้าน" else rider.Status, Stuck = false }
 end
 
 ---------------------------------------------------------------------

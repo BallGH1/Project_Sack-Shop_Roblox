@@ -8,7 +8,8 @@
 --      → รอยปริเรืองแสง ฝากระสอบดันขึ้น สั่นแรงขึ้น → ระเบิด! ฝาปลิวหมุนออกไป สายรัด/เศษผ้ากระจาย ลำแสงพุ่งออกจากปาก
 --   4) เสื้อ 3D (หมุนช้า ๆ) + ชื่อ ลอยออกจากปากกระสอบทีละตัว โชว์กลางจอ แล้วบินเข้ากองนับจำนวนมุมขวาบน
 --      เรียงจากธรรมดา → แรร์สุด ตัวแรร์มีลุ้น (ลำแสงเปลี่ยนสี กระสอบสั่น แฟลช + ป้าย rarity)
---      แตะจอ = ข้ามช่วงโชว์ไปตัวถัดไป
+--      แตะจอ = ข้ามช่วงโชว์ไปตัวถัดไป (ฟรี)
+--      ปุ่ม "ข้ามไปดูผล" (UI/SkipButton จ่าย Robux) = ตัดช่วง 1-4 ทิ้ง ไปข้อ 5 เลย
 --   5) เปิดครบ → กระสอบร่วงหาย แล้วโชว์เสื้อที่ได้ทั้งหมดเป็นการ์ดพร้อมกัน + มูลค่ารวม + ปุ่มเก็บเข้าคลัง
 
 local Players = game:GetService("Players")
@@ -29,6 +30,7 @@ local SoundController = require(script.Parent:WaitForChild("SoundController"))
 local ShirtRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("ShirtRules"))
 local ShirtCard = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("ShirtCard"))
 local ShirtViewport = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("ShirtViewport"))
+local SkipButton = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("SkipButton"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 
 local SackOpenController = {}
@@ -80,6 +82,9 @@ local queue = {}
 local busy = false
 local phase = "idle" -- idle | slash | reveal | done
 local skipHold = false
+local run = 0 -- เปลี่ยนเลขเมื่อช่วงเล่นจบ/ถูกข้าม งานที่ตั้งเวลาไว้จะได้รู้ตัวว่าหมดสิทธิ์แล้ว
+local skipAll: (() -> ())? = nil -- มีค่าเฉพาะช่วงที่ข้ามได้
+local slashConnections: { RBXScriptConnection } = {}
 local stageScale = 1
 local sackSize = Vector2.new(480, 400)
 local art = SackArt.Get("Basic")
@@ -571,6 +576,12 @@ local function createGui()
 	closeButton.ZIndex = 40
 	closeButton.Visible = false
 
+	SkipButton.Create(gui, function()
+		if skipAll then
+			skipAll()
+		end
+	end)
+
 	-- ทุกเฟรม: หมุนรัศมี / โยกกระสอบ / เส้นประวิ่ง / ลำแสงแกว่ง
 	local clock = 0
 	RunService.RenderStepped:Connect(function(dt)
@@ -710,6 +721,7 @@ local function waitForSlash()
 	local signal = Instance.new("BindableEvent")
 	local finished = false
 	local connections = {}
+	slashConnections = connections
 	local pressing = false
 	local last: Vector2? = nil
 	local travelled, inside = 0, 0
@@ -925,8 +937,9 @@ local function playSlash()
 			end)
 		end
 	end
+	local mine = run
 	task.delay(0.46, function()
-		beamsOn = true
+		beamsOn = mine == run
 	end)
 	tween(openGlow, 0.4, { Size = UDim2.fromOffset(length * 1.04, sackSize.Y * 0.09) }, Enum.EasingStyle.Back)
 	tintRays(WARM, 0.85)
@@ -960,11 +973,21 @@ local function rarityBanner(rarity, at: Vector2)
 	return banner
 end
 
+-- หน้าซื้อ Robux เปิดอยู่: หยุดฉากรอ
+local function waitWhilePaused()
+	while SkipButton.IsPaused() do
+		RunService.RenderStepped:Wait()
+	end
+end
+
 local function holdFor(seconds: number)
 	skipHold = false
-	local start = os.clock()
-	while os.clock() - start < seconds and not skipHold do
-		RunService.RenderStepped:Wait()
+	local left = seconds
+	while left > 0 and not skipHold do
+		local dt = RunService.RenderStepped:Wait()
+		if not SkipButton.IsPaused() then
+			left -= dt
+		end
 	end
 	skipHold = false
 end
@@ -1186,25 +1209,9 @@ local function reset()
 	hint.Position = UDim2.fromScale(0.5, 0.93)
 end
 
-local function show(sackTypeId: string, shirts)
-	busy = true
-	reset()
-	sackY = SACK_Y
-
+-- ช่วงที่ข้ามได้: กระสอบตก → กรีด → เสื้อออกทีละตัว
+local function playThrough(ordered)
 	local v = viewport()
-	stageScale = math.clamp(math.min(v.X / 1400, v.Y / 800), 0.5, 1.3)
-	layoutSack(sackTypeId)
-	preloadArt()
-
-	local sackType = SackTypes.Get(sackTypeId)
-	title.Text = "เปิด" .. (if sackType then sackType.DisplayName else "กระสอบ")
-
-	-- เรียงให้ของแรร์ออกท้ายสุด
-	local reveals = ShirtCard.Sort(table.clone(shirts))
-	local ordered = {}
-	for i = #reveals, 1, -1 do
-		table.insert(ordered, reveals[i])
-	end
 
 	-- 1) กระสอบตกลงมา กระแทก ยุบ ฝุ่นฟุ้ง
 	phase = "slash"
@@ -1228,9 +1235,11 @@ local function show(sackTypeId: string, shirts)
 		then "ใช้นิ้วปาดผ่านกระสอบเพื่อกรีด"
 		else "ลากเมาส์ผ่านกระสอบเพื่อกรีด"
 	idleWobble = true
+	SkipButton.SetActive(true)
 
 	-- 2) กรีด
 	waitForSlash()
+	waitWhilePaused()
 	SoundController:Play("Rip")
 	playSlash()
 
@@ -1249,9 +1258,74 @@ local function show(sackTypeId: string, shirts)
 	tween(title, 0.3, { TextTransparency = 1 })
 	tween(hint, 0.3, { TextTransparency = 0.4 })
 	for i, shirt in ordered do
+		waitWhilePaused()
 		reveal(shirt, i, #ordered)
 	end
 	task.wait(0.35)
+	waitWhilePaused()
+end
+
+-- เล่น playThrough จนจบหรือจนถูกข้าม
+local function playOrSkip(ordered)
+	local ended = Instance.new("BindableEvent")
+	local finished = false
+	local function finish()
+		if not finished then
+			finished = true
+			skipAll = nil
+			ended:Fire()
+		end
+	end
+	local thread = task.spawn(function()
+		playThrough(ordered)
+		finish()
+	end)
+	local skipped = false
+	if not finished then
+		skipAll = function()
+			skipped = true
+			finish()
+		end
+		ended.Event:Wait()
+	end
+	ended:Destroy()
+	SkipButton.SetActive(false)
+	run += 1
+	if not skipped then
+		return
+	end
+	task.cancel(thread)
+	for _, c in slashConnections do
+		c:Disconnect()
+	end
+	idleWobble = false
+	skipHold = false
+	for _, child in fxLayer:GetChildren() do
+		child:Destroy()
+	end
+end
+
+local function show(sackTypeId: string, shirts)
+	busy = true
+	reset()
+	sackY = SACK_Y
+
+	local v = viewport()
+	stageScale = math.clamp(math.min(v.X / 1400, v.Y / 800), 0.5, 1.3)
+	layoutSack(sackTypeId)
+	preloadArt()
+
+	local sackType = SackTypes.Get(sackTypeId)
+	title.Text = "เปิด" .. (if sackType then sackType.DisplayName else "กระสอบ")
+
+	-- เรียงให้ของแรร์ออกท้ายสุด
+	local reveals = ShirtCard.Sort(table.clone(shirts))
+	local ordered = {}
+	for i = #reveals, 1, -1 do
+		table.insert(ordered, reveals[i])
+	end
+
+	playOrSkip(ordered)
 
 	-- 4) กระสอบร่วงหาย แล้วโชว์ทั้งหมดทีเดียว
 	phase = "done"

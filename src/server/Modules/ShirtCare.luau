@@ -46,6 +46,7 @@ local function setCondition(shirt, newCondition: number)
 	end
 	shirt.Heard = nil
 	shirt.HeardPrice = nil
+	shirt.HeardHigh = nil
 end
 
 -- เอาตำหนิออก 1 ชนิด + สภาพดีขึ้น gain% คืน (สภาพเดิม, สภาพใหม่)

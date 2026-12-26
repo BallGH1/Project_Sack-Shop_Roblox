@@ -21,6 +21,7 @@ local ShopZones = require(script.Parent.Parent.Modules.ShopZones)
 local Notify = require(script.Parent.Parent.Modules.Notify)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
+local StockService = require(script.Parent.StockService)
 local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
 local LedgerService = require(script.Parent.LedgerService)
 
@@ -121,6 +122,7 @@ local function compute(player: Player)
 		FrontWashers = washers,
 		FrontSacks = sacks,
 		HasBackRoom = hasBackRoom,
+		StockRoom = StockService:HasRoom(player),
 		Categories = categoryCount,
 		SlotsUsed = used,
 		Slots = slots,

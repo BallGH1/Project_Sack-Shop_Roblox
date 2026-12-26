@@ -17,7 +17,6 @@ local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
 local CustomerConfig = require(ReplicatedStorage.Shared.Config.CustomerConfig)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local BuildConfig = require(ReplicatedStorage.Shared.Config.BuildConfig)
-local StaffConfig = require(ReplicatedStorage.Shared.Config.StaffConfig)
 
 local DATA_CONFIG = GameConfig.Data
 local CURRENT_VERSION = 1
@@ -67,6 +66,8 @@ local function newTemplate()
 		},
 		PendingSacks = {}, -- กระสอบที่เก็บในร้านแต่ยังไม่เปิด: { {Id, TypeId, F = furnitureId ที่เก็บ, I = ช่อง}, ... }
 		Cargo = {}, -- กระสอบที่ซื้อแล้วแต่ยังไม่ถึงร้าน (บนหลัง / บนซาเล้ง): { {Id, TypeId}, ... }
+		SkipTickets = 0, -- สิทธิ์ข้ามฉากเปิดกระสอบที่ซื้อแล้วยังไม่ได้ใช้ (PurchaseService)
+		Receipts = {}, -- รหัสใบเสร็จ Robux ล่าสุดที่ให้ของไปแล้ว กันให้ซ้ำ (PurchaseService)
 		Pity = {}, -- [sackTypeId] = เปิดติดกันกี่ใบแล้วที่ไม่เจอ Rare ขึ้นไป
 		Land = {}, -- ช่องที่ดินที่เป็นเจ้าของ: ["cx,cz"] = { F = แบบพื้น } (ดู BuildService)
 		Walls = {}, -- ผนัง/ประตู/หน้าต่าง: ["h:i,j" | "v:i,j"] = { K = ชนิด, S = แบบ, C = สี?, Free? }
@@ -78,8 +79,8 @@ local function newTemplate()
 		Shirts = {}, -- [shirtId] = ShirtData (Phase 1 ข้อ 5) เก็บ trueValue ได้เพราะ DataStore อยู่ฝั่ง server
 		Service = CustomerConfig.Score.ServiceStart, -- คะแนนบริการของร้าน 0..1 (ShopScoreService)
 		BestStars = 1, -- ดาวสูงสุดที่ร้านเคยได้
-		Staff = {}, -- พนักงานที่จ้างแล้ว: [roleId] = { Level, Off = true ตอนให้พัก } (StaffConfig)
-		StaffSettings = { Band = StaffConfig.DefaultBand, Keep = StaffConfig.DefaultKeep }, -- ระดับราคาที่คนจัดของตั้ง / ระดับที่ห้ามแตะ
+		Staff = {}, -- พนักงานที่จ้างแล้ว: [roleId] = { Level, Off = true ตอนให้พัก, Spot = { X, Z } ที่ยืนที่เจ้าของเลือก (พิกัดแปลง) }
+		StaffSettings = {}, -- คำสั่งของพนักงานแต่ละคน: [roleId] = { [คำสั่ง] = ตัวเลือก } ไม่มี = ค่าเริ่มต้น (อ่านผ่าน StaffConfig.Order)
 		Ad = { Id = "", EndsAt = 0 }, -- โฆษณาที่ซื้อไว้ (os.time)
 		RushStored = 0, -- ช่วงคนแห่ที่ได้มาแต่ยังไม่เริ่ม
 		Vehicles = {}, -- [vehicleId] = true
@@ -91,6 +92,7 @@ local function newTemplate()
 		Daily = { Day = 0, Tasks = {}, Streak = 0, LastDone = 0 }, -- ภารกิจรายวัน (DailyService)
 		Tutorial = { Did = {}, Done = false, Sack = false, Hints = {} }, -- ขั้นที่ทำแล้ว / จบหรือข้าม / ได้กระสอบฟรีแล้ว / คำแนะนำที่เคยเห็นแล้ว (TutorialService)
 		OpenedTypes = {}, -- [sackTypeId] = true กระสอบแบบที่เคยเปิด
+		Buddies = {}, -- เพื่อนที่เล่นด้วยกัน: ["userId"] = { M = นาทีรวม, T = os.time ล่าสุด } (BuddyService)
 		FirstSeen = 0, -- os.time ที่เข้าเกมครั้งแรก (0 = ผู้เล่นรุ่นก่อนมีช่องนี้) MetricsService ใช้นับคนกลับมาเล่น
 		LastDay = "", -- วันล่าสุดที่เข้าเล่น (YYYY-MM-DD เวลาไทย)
 		Stats = {
@@ -238,23 +240,27 @@ local function loadData(player: Player): { [string]: any }?
 	return nil
 end
 
--- คืน true ถ้าเซฟสำเร็จ
-local function saveData(player: Player, profile: Profile, release: boolean): boolean
+-- คืน ok = ไม่มี error, wrote = ข้อมูลลง DataStore จริง (false ถ้าเซิร์ฟเวอร์อื่นยึดข้อมูลไปแล้ว)
+local function saveData(player: Player, profile: Profile, release: boolean): (boolean, boolean)
 	local key = keyFor(player)
+	local wrote = false
 	local ok, err = pcall(function()
-		store:UpdateAsync(key, function(old)
+		wrote = store:UpdateAsync(key, function(old)
+			if not release and profiles[player] ~= profile then
+				return nil -- ออกจากเกมไปแล้ว ปล่อยให้รอบเซฟตอนออกเขียน ไม่งั้นจะล็อกข้อมูลค้าง
+			end
 			if old and old.SessionLock and old.SessionLock.JobId ~= game.JobId then
 				-- เซิร์ฟเวอร์อื่นยึดข้อมูลไปแล้ว (เช่น lock เราหมดอายุ) ห้ามเขียนทับของเขา
 				return nil
 			end
 			profile.Data.SessionLock = if release then nil else { JobId = game.JobId, Time = os.time() }
 			return profile.Data
-		end)
+		end) ~= nil
 	end)
 	if not ok then
 		warn(("[DataService] เซฟข้อมูล %s ล้มเหลว: %s"):format(player.Name, tostring(err)))
 	end
-	return ok
+	return ok, wrote
 end
 
 local function saveWithRetry(player: Player, profile: Profile, release: boolean)
@@ -354,6 +360,16 @@ DataService.MoneyMoved = moneyMoved.Event
 function DataService:GetData(player: Player): { [string]: any }?
 	local profile = profiles[player]
 	return profile and profile.Data
+end
+
+-- เซฟเดี๋ยวนี้แล้วรอผล คืน true เมื่อข้อมูลลง DataStore จริง (ใช้กับของที่ซื้อด้วย Robux)
+function DataService:SaveNow(player: Player): boolean
+	local profile = profiles[player]
+	if not profile then
+		return false
+	end
+	local ok, wrote = saveData(player, profile, false)
+	return ok and wrote
 end
 
 -- ใช้ที่เก็บชั่วคราวอยู่ไหม (Studio ที่ยังไม่เปิดสิทธิ์ DataStore)

@@ -1,6 +1,6 @@
 -- AdminService: หน้าหลังบ้านของแอดมิน (GameConfig.Admin.UserIds) ใช้ได้ทั้งใน Studio และเกมจริง
 --   Remotes.AdminAction (RemoteFunction) ตรวจสิทธิ์ทุกครั้งที่ server ผู้เล่นทั่วไปเรียกไม่ได้ผล
---   "Overview", days        → สถิติรายวัน (MetricsService) + ขั้นทูทอเรียล/เป้าหมายไว้ทำกราฟ
+--   "Overview", days        → สถิติรวมของช่วงนั้น + ช่วงก่อนหน้าไว้เทียบ + รายวันไว้ทำกราฟ (MetricsService)
 --   "Players"               → คนในเซิร์ฟนี้ พร้อมเงิน ยอดขาย ขั้นที่อยู่
 --   "Money", userId, amount → เพิ่ม/ลดเงิน (ลบได้ ไม่ต่ำกว่า 0) · "SetMoney" ตั้งเงินตรง ๆ
 --   "Sack", userId, typeId  → ให้กระสอบ · "Rush", userId → แจกช่วงคนแห่ · "GoTo", userId → วาร์ปไปหาคนนั้น
@@ -10,7 +10,6 @@ local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local GameConfig = require(ReplicatedStorage.Shared.Config.GameConfig)
-local GuideConfig = require(ReplicatedStorage.Shared.Config.GuideConfig)
 local SackTypes = require(ReplicatedStorage.Shared.Config.SackTypes)
 local DataService = require(script.Parent.DataService)
 local MetricsService = require(script.Parent.MetricsService)
@@ -73,31 +72,36 @@ end
 
 local ACTIONS: { [string]: (Player, ...any) -> (boolean, any) } = {}
 
+-- รวมทั้งช่วงเป็นตารางเดียว (ช่วงก่อนหน้า ใช้เทียบขึ้นลงเท่านั้น)
+local function total(dayList)
+	local all: { [string]: number } = {}
+	for _, day in dayList do
+		for name, value in day.Counts do
+			all[name] = if name:sub(1, 4) == "Max:" then math.max(all[name] or 0, value) else (all[name] or 0) + value
+		end
+	end
+	return all
+end
+
 ACTIONS.Overview = function(_admin, days)
 	days = if type(days) == "number" then math.clamp(math.floor(days), 1, 30) else 7
-	local steps = {}
-	for _, step in GuideConfig.Steps do
-		table.insert(steps, { Id = step.Id, Text = step.Text })
-	end
-	local goals = {}
-	for _, goal in GuideConfig.Goals do
-		local sack = goal.Id == "Sack" and SackTypes.Get(goal.Arg)
-		table.insert(goals, if sack then goal.Text:format(sack.DisplayName) else goal.Text)
-	end
-	local sacks = {}
-	for _, sackType in SackTypes.List do
-		table.insert(sacks, { Id = sackType.Id, Name = sackType.DisplayName })
-	end
+	-- ช่วงที่เลือก + ช่วงก่อนหน้ายาวเท่ากัน (กราฟรายวันโชว์อย่างน้อย 7 วันเสมอ ดู "วันนี้" แล้วจะได้มีอะไรเทียบ)
+	-- +1 วัน: อัตรากลับมาวันถัดไปของวันแรกต้องรู้คนใหม่ของวันก่อนหน้า
+	local history, failed = MetricsService:Read(math.max(days * 2, 7) + 1)
 	local lengths = {}
 	for _, bucket in MetricsService.Lengths do
 		table.insert(lengths, bucket[2])
 	end
+	local first = #history - days + 1
 	return true, {
 		Live = MetricsService:IsLive(),
-		Days = MetricsService:Read(days),
-		Steps = steps,
-		Goals = goals,
-		Sacks = sacks,
+		Failed = failed,
+		Span = days,
+		Now = total(table.move(history, first, #history, 1, {})),
+		Before = total(table.move(history, first - days, first - 1, 1, {})),
+		NewNow = total(table.move(history, first - 1, #history - 1, 1, {})).New or 0, -- ตัวหารของ D1
+		NewBefore = total(table.move(history, first - days - 1, first - 2, 1, {})).New or 0,
+		Trend = table.move(history, #history - math.max(days, 7) + 1, #history, 1, {}),
 		Lengths = lengths,
 		Online = #Players:GetPlayers(),
 	}

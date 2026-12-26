@@ -261,7 +261,8 @@ end
 local function tidyText(report): string
 	local bonus = math.round(report.TidyBonus * 100)
 	if bonus >= math.round(SCORE.TidyBonus * 100) then
-		return ("หน้าร้านเรียบร้อย ความสวยเพิ่ม %d%%"):format(bonus)
+		return ("หน้าร้านเรียบร้อย ความสวยเพิ่ม %d%%\n"):format(bonus)
+			.. (if report.StockRoom then "มีห้องหลังร้าน คนจัดของทำงานไวขึ้น" else "กั้นห้องหลังร้านแล้วย้ายชั้นเก็บเสื้อเข้าไป คนจัดของจะไวขึ้น")
 	end
 	local why = {}
 	if report.FrontWashers > 0 then

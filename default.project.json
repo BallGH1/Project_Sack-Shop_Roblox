@@ -89,6 +89,9 @@
         "AdminAction": {
           "$className": "RemoteFunction"
         },
+        "SkipOpening": {
+          "$className": "RemoteFunction"
+        },
         "SaveSettings": {
           "$className": "RemoteEvent"
         }

@@ -44,6 +44,7 @@ end
 export type Zones = {
 	IsFront: (cx: number, cz: number) -> boolean,
 	FurnitureInFront: (entry: any) -> boolean,
+	InUsableRoom: (entry: any) -> boolean, -- อยู่ในห้องหลังร้านที่มีประตูเข้าได้
 	HasBackRoom: boolean,
 	BackCells: { { number } }, -- ช่องในห้องหลังร้าน { cx, cz }
 }
@@ -51,6 +52,7 @@ export type Zones = {
 function ShopZones.Build(data: any): Zones
 	local room: { [string]: number } = {} -- ช่อง → หมายเลขห้อง (0 = ติดกับข้างนอก)
 	local roomCount = 0
+	local hasDoor: { [number]: boolean } = {} -- ห้องที่มีประตูอย่างน้อย 1 บาน
 
 	for key in data.Land do
 		if room[key] then
@@ -63,14 +65,16 @@ function ShopZones.Build(data: any): Zones
 		-- ไล่ช่องที่เดินถึงกันโดยไม่มีผนังเต็มความสูงกั้น
 		local members = { { sx, sz } }
 		local seen = { [key] = true }
-		local outside = false
+		local outside, door = false, false
 		local index = 1
 		while index <= #members do
 			local cx, cz = members[index][1], members[index][2]
 			index += 1
 			for _, step in STEPS do
 				local nx, nz = cx + step[1], cz + step[2]
-				if separates(data.Walls[edgeBetween(cx, cz, step[1], step[2])]) then
+				local wall = data.Walls[edgeBetween(cx, cz, step[1], step[2])]
+				if separates(wall) then
+					door = door or BuildConfig.Doors[wall.K] ~= nil
 					continue
 				end
 				local nextKey = ShopGrid.CellKey(nx, nz)
@@ -86,6 +90,7 @@ function ShopZones.Build(data: any): Zones
 		if not outside then
 			roomCount += 1
 			id = roomCount
+			hasDoor[id] = door
 		end
 		for memberKey in seen do
 			room[memberKey] = id
@@ -121,6 +126,11 @@ function ShopZones.Build(data: any): Zones
 		FurnitureInFront = function(entry: any): boolean
 			local cx, cz = cellOf(entry)
 			return cx ~= nil and cz ~= nil and isFront(cx, cz)
+		end,
+		InUsableRoom = function(entry: any): boolean
+			local cx, cz = cellOf(entry)
+			local id = cx and cz and room[ShopGrid.CellKey(cx, cz)]
+			return id ~= nil and id ~= false and not front[id] and hasDoor[id] == true
 		end,
 		HasBackRoom = #backCells > 0,
 		BackCells = backCells,

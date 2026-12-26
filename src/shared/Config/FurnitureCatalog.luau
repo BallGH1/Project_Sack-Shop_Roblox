@@ -133,7 +133,7 @@ washer("WasherRetro", "เครื่องซักผ้าเรโทร", 
 washer("WasherPro", "เครื่องซักผ้าโรงงาน", 14000, v(7.6, 8.4, 7.4), 10, 25, "เครื่องยักษ์ ซักได้ทีละ 10 ตัว")
 
 ---------------------------------------------------------------------
--- ที่เก็บของ: ชั้นกระสอบ (เพดานรวมทั้งร้าน GameConfig.Sacks.MaxStored) / ตู้เสื้อ (GameConfig.Shirts.MaxInventoryCapacity)
+-- ที่เก็บของ: ชั้นกระสอบ (เพดานรวมทั้งร้าน GameConfig.Sacks.MaxStored) / ชั้นเก็บเสื้อ (GameConfig.Shirts.MaxInventoryCapacity)
 ---------------------------------------------------------------------
 local function storage(id: string, name: string, price: number, size: Vector3, role: string, sackCapacity: number?, shirtCapacity: number?, description: string)
 	table.insert(List, {
@@ -153,7 +153,9 @@ local function storage(id: string, name: string, price: number, size: Vector3, r
 end
 storage("SackShelfSmall", "ชั้นกระสอบเล็ก", 1200, v(7.4, 7.0, 3.2), "SackShelf", 4, nil, "ชั้นเหล็กสองชั้น เก็บกระสอบไว้เปิดทีหลัง")
 storage("SackShelfLarge", "ชั้นกระสอบใหญ่", 6000, v(14.0, 7.0, 3.2), "SackShelf", 8, nil, "ชั้นโกดังยาว เก็บกระสอบได้เยอะในชิ้นเดียว")
-storage("ShirtCabinet", "ตู้เก็บเสื้อ", 2000, v(4.6, 7.6, 2.4), "ShirtCabinet", nil, 20, "ตู้เหล็กบานคู่ ขยายคลังเสื้อ")
+storage("ShirtCabinet", "ชั้นพับเสื้อ", 2000, v(4.6, 7.6, 2.4), "ShirtCabinet", nil, 20, "ชั้นแคบเข้ามุมได้ ขยายคลังเสื้อ")
+storage("StockRail", "ราวสต๊อก", 2900, v(7.6, 6.6, 2.6), "ShirtCabinet", nil, 30, "ราวเหล็กไว้แขวนเสื้อรอขาย ลูกค้าไม่มาเลือกที่ราวนี้")
+storage("StockShelfLarge", "ชั้นสต๊อกใหญ่", 5600, v(12, 7.6, 3), "ShirtCabinet", nil, 60, "ชั้นโกดังยาว เก็บเสื้อได้เยอะในชิ้นเดียว")
 
 ---------------------------------------------------------------------
 -- ของแต่งร้าน

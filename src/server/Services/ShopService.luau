@@ -471,6 +471,7 @@ function ShopService:RecordReaction(player: Player, listing: Listing, ratio: num
 	shirt.KnownMin, shirt.KnownMax = ShirtRules.NarrowByReaction(shirt, listing.Price / (1 + listing.Bonus), ratio)
 	shirt.Heard = text
 	shirt.HeardPrice = listing.Price
+	shirt.HeardHigh = ratio > 1 or nil -- บ่นว่าแพง (คนจัดของใช้ตัดสินใจลดราคา)
 end
 
 -- คิดเงินเสร็จ: ตรวจว่ายังเป็นตัวเดิมอยู่ แล้วลบเสื้อ + ให้เงิน (ไม่มี yield = ขายซ้ำไม่ได้)
@@ -495,7 +496,9 @@ function ShopService:SellToNPC(player: Player, key: string, shirtId: string, pay
 	for roleId, worked in { Cashier = byCashier, Stocker = entry.ByStaff, Cleaner = shirt.CleanedBy } do
 		local role = worked and StaffConfig.Get(roleId)
 		if role then
-			cut += math.floor(payment * role.Cut)
+			local share = math.floor(payment * role.Cut)
+			cut += share
+			LedgerService:Add(player, "Cut_" .. roleId, share)
 		end
 	end
 	DataService:AddMoney(player, payment - cut, "SellToNPC")
@@ -556,6 +559,45 @@ function ShopService:StaffHang(player: Player, key: string, shirtId: string, pri
 	data.Displayed[key] = { ShirtId = shirtId, Price = price, ByStaff = true }
 	renderSlot(player, key)
 	return true
+end
+
+-- ตัวที่คนจัดของแขวนไว้แล้วลูกค้าบ่นว่าแพงที่ราคาปัจจุบัน + ราคาใหม่ที่ควรเป็น (nil = ไม่มี)
+function ShopService:FindOverpriced(player: Player, ratio: number): (string?, number?)
+	local data = DataService:GetData(player)
+	for key, entry in if data then data.Displayed else {} do
+		local shirt = data.Shirts[entry.ShirtId]
+		if entry.ByStaff and not entry.ShowOnly and shirt and shirt.HeardHigh and shirt.HeardPrice == entry.Price and not isReserved(player, key) then
+			local low = ShirtRules.KnownRange(shirt)
+			local price = math.min(ShirtRules.QuickPrice(shirt, ratio), math.floor(entry.Price * StaffConfig.MarkdownRate))
+			price = math.max(price, low, 1)
+			if price < entry.Price then
+				return key, price
+			end
+		end
+	end
+	return nil, nil
+end
+
+function ShopService:StaffReprice(player: Player, key: string, price: number): boolean
+	local data = DataService:GetData(player)
+	local entry = data and data.Displayed[key]
+	if not entry or not entry.ByStaff or isReserved(player, key) or not isValidPrice(price) then
+		return false
+	end
+	entry.Price = price
+	renderSlot(player, key)
+	return true
+end
+
+-- ร้านมีช่องวางขายกี่ช่อง
+function ShopService:CountSlots(player: Player): number
+	local data = DataService:GetData(player)
+	local total = 0
+	for _, entry in if data then data.Furniture else {} do
+		local def = Furniture.Get(entry.Type)
+		total += if def then def.Slots else 0
+	end
+	return total
 end
 
 ---------------------------------------------------------------------

@@ -1,5 +1,5 @@
 -- NpcKit: ตัวคน NPC ที่ลูกค้า (NPCService) พนักงาน (StaffService) และคนรับของ (DeliveryService) ใช้ร่วมกัน
---   สร้างตัว + ผม/หมวก, ฟองคำพูด, ท่าเดิน, เดินหาทางอ้อมของ, หันหน้า
+--   สร้างตัว (หน้าตาจาก NpcLooks), ฟองคำพูด, ท่าเดิน, เดินหาทางอ้อมของ, หันหน้า
 -- ทุกตัวอยู่ใน workspace.NPCs และ collision group "Customers" (เดินทะลุกันเอง ไม่ดันกัน)
 
 local Players = game:GetService("Players")
@@ -9,6 +9,7 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local RunService = game:GetService("RunService")
 
 local CustomerConfig = require(ReplicatedStorage.Shared.Config.CustomerConfig)
+local NpcLooks = require(script.Parent.NpcLooks)
 local PASSER = CustomerConfig.Passer
 
 local NpcKit = {}
@@ -56,24 +57,14 @@ end
 
 local LEG_PARTS = { UpperLeg = true, LowerLeg = true, Foot = true, LowerTorso = true }
 
--- ตัวต้นแบบสร้างครั้งเดียว แล้ว clone มาเปลี่ยนสี (คนเดินผ่านเยอะ สร้างใหม่ทุกคนจะหนัก)
-local template: Model? = nil
-local function getTemplate(): Model?
-	if template then
-		return template
-	end
-	local ok, npc = pcall(function()
-		return Players:CreateHumanoidModelFromDescription(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
-	end)
-	if not ok or not npc then
-		warn("[NpcKit] สร้าง NPC ไม่สำเร็จ: " .. tostring(npc))
-		return nil
-	end
+-- เตรียมตัวละครให้เป็น NPC: collision group, ปิดสถานะที่ไม่ใช้, ป้ายเหนือหัว
+local function setup(npc: Model)
 	npc.Name = "Customer"
 	for _, d in npc:GetDescendants() do
 		if d:IsA("BasePart") then
 			d.CollisionGroup = CUSTOMER_GROUP
-		elseif d:IsA("LocalScript") or d:IsA("BodyColors") then
+			d.CanTouch = false
+		elseif d:IsA("LocalScript") then
 			d:Destroy() -- Animate เป็น LocalScript ไม่ทำงานบน NPC (เล่นท่าเดินเองใน startAnimations)
 		end
 	end
@@ -129,6 +120,26 @@ local function getTemplate(): Model?
 		pill("Kind", 2, 24, 14, Color3.fromRGB(255, 200, 64), Color3.fromRGB(30, 24, 18))
 		pill("Want", 3, 24, 14, Color3.fromRGB(33, 28, 25), Color3.fromRGB(247, 239, 225))
 	end
+end
+
+-- ตัวบล็อกธรรมดา: ใช้ตอนยังไม่มีสกินจาก NpcLooks (เพิ่งเปิดเซิร์ฟ / ดึงสกินไม่ได้)
+local template: Model? = nil
+local function getTemplate(): Model?
+	if template then
+		return template
+	end
+	local ok, npc = pcall(function()
+		return Players:CreateHumanoidModelFromDescriptionAsync(Instance.new("HumanoidDescription"), Enum.HumanoidRigType.R15)
+	end)
+	if not ok or not npc then
+		warn("[NpcKit] สร้าง NPC ไม่สำเร็จ: " .. tostring(npc))
+		return nil
+	end
+	local colors = npc:FindFirstChildOfClass("BodyColors")
+	if colors then
+		colors:Destroy()
+	end
+	setup(npc)
 	template = npc
 	return npc
 end
@@ -177,17 +188,22 @@ local function addHair(npc: Model)
 	end
 end
 
-export type Look = { Shirt: Color3?, Pants: Color3?, Label: string?, LabelColor: Color3?, NoHair: boolean? }
+export type Look = {
+	Shirt: Color3?, -- สีชุดของตัวบล็อก (ตอนไม่มีสกิน)
+	Pants: Color3?,
+	Label: string?,
+	LabelColor: Color3?,
+	NoHair: boolean?,
+	Owner: Player?, -- เจ้าของร้าน (ลูกค้าจะไม่ใช้หน้าของเจ้าของร้านเอง)
+	Role: { [string]: any }?, -- พนักงาน: StaffConfig role → ใส่ยูนิฟอร์ม (โหลดครั้งแรก yield หลายวินาทีได้)
+}
 
--- สร้างคน 1 คน (ยังไม่อยู่ในโลก) look = บังคับสีชุด/ป้ายบนหัว ไม่ใส่ = สุ่ม
-function NpcKit.Create(look: Look?): Model?
-	local options: Look = look or {}
+local function createBlock(options: Look): Model?
 	local source = getTemplate()
 	if not source then
 		return nil
 	end
 	local npc = source:Clone()
-	npc.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	local skin, shirt, pants = pick(SKIN_COLORS), options.Shirt or pick(SHIRT_COLORS), options.Pants or pick(PANTS_COLORS)
 	for _, d in npc:GetChildren() do
 		if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then
@@ -198,6 +214,24 @@ function NpcKit.Create(look: Look?): Model?
 	if not options.NoHair then
 		addHair(npc)
 	end
+	npc:SetAttribute("Block", true)
+	return npc
+end
+
+-- สร้างคน 1 คน (ยังไม่อยู่ในโลก)
+function NpcKit.Create(look: Look?): Model?
+	local options: Look = look or {}
+	local npc: Model? = nil
+	if options.Role and options.Owner then
+		npc = NpcLooks.Staff(options.Owner, options.Role.Id, options.Role.Uniform)
+	else
+		npc = NpcLooks.Take(options.Owner and options.Owner.UserId)
+	end
+	npc = npc or createBlock(options)
+	if not npc then
+		return nil
+	end
+	npc.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	if options.Label then
 		local label = NpcKit.Overhead(npc, "Kind")
 		if label then
@@ -209,9 +243,16 @@ function NpcKit.Create(look: Look?): Model?
 	return npc
 end
 
+-- ความสูงจากพื้นถึงจุดหมุนของตัว (แต่ละสกินขายาวไม่เท่ากัน ใช้เลขเดียวแล้วบางคนลอยบางคนจม)
+local function standHeight(npc: Model): number
+	local humanoid = npc:FindFirstChildOfClass("Humanoid")
+	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
+	return if humanoid and root then humanoid.HipHeight + root.Size.Y / 2 else 3
+end
+
 -- เอาเข้าโลก: ยืนที่ position หันไปทาง lookAt แล้วให้ server คุมการเดิน
 function NpcKit.Spawn(npc: Model, position: Vector3, lookAt: Vector3)
-	npc:PivotTo(CFrame.lookAt(position, Vector3.new(lookAt.X, position.Y, lookAt.Z)) + Vector3.new(0, 3, 0))
+	npc:PivotTo(CFrame.lookAt(position, Vector3.new(lookAt.X, position.Y, lookAt.Z)) + Vector3.new(0, standHeight(npc), 0))
 	npc.Parent = npcFolder
 	local root = npc:FindFirstChild("HumanoidRootPart") :: BasePart?
 	if root then
@@ -220,6 +261,25 @@ function NpcKit.Spawn(npc: Model, position: Vector3, lookAt: Vector3)
 		end)
 	end
 	NpcKit.StartAnimations(npc)
+end
+
+-- หมวกกันน็อกเต็มใบ: เปลือก + กระจกหน้า + แถบคาด ขนาดตามหัว
+function NpcKit.Helmet(npc: Model, color: Color3)
+	local head = npc:FindFirstChild("Head") :: BasePart?
+	if not head then
+		return
+	end
+	local d = math.max(head.Size.X, head.Size.Y, head.Size.Z) * 1.32
+	local shell = NpcKit.Wear(npc, "Head", Vector3.one * d, CFrame.new(0, d * 0.1, d * 0.05), color, Enum.PartType.Ball)
+	if shell then
+		shell.Reflectance = 0.06
+	end
+	local visor = NpcKit.Wear(npc, "Head", Vector3.new(d * 0.8, d * 0.34, d * 0.5), CFrame.new(0, d * 0.08, -d * 0.27), Color3.fromRGB(30, 34, 42), nil)
+	if visor then
+		visor.Material = Enum.Material.Glass
+		visor.Reflectance = 0.15
+	end
+	NpcKit.Wear(npc, "Head", Vector3.new(d * 0.14, d * 0.2, d * 0.96), CFrame.new(0, d * 0.53, d * 0.05), Color3.fromRGB(250, 246, 236), nil)
 end
 
 -- ติดชิ้นส่วนเล็ก ๆ กับตัว (ผ้ากันเปื้อน หมวก เป้) offset เทียบกับชิ้น limb
@@ -326,7 +386,7 @@ function NpcKit.WalkTo(npc: Model, target: Vector3, passing: boolean?)
 		if distance < best - 0.1 then
 			best, stuckFor = distance, 0
 		elseif stuckFor > STUCK_TIME then
-			npc:PivotTo(root.CFrame.Rotation + target + Vector3.new(0, 3, 0))
+			npc:PivotTo(root.CFrame.Rotation + target + Vector3.new(0, standHeight(npc), 0))
 			root.AssemblyLinearVelocity = Vector3.zero
 			root.AssemblyAngularVelocity = Vector3.zero
 			break
@@ -405,6 +465,7 @@ function NpcKit.Init()
 	folder.Name = "NPCs"
 	folder.Parent = workspace
 	npcFolder = folder
+	NpcLooks.Init(setup)
 end
 
 return NpcKit

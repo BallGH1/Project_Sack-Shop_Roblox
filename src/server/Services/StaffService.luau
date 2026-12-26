@@ -1,11 +1,12 @@
 -- StaffService: พนักงานที่เดินทำงานในร้านจริง ๆ (แคชเชียร์ คนจัดของ คนซักซ่อม) ทำงานต่อแม้เจ้าของไม่อยู่
 --   ค่าจ้าง เลเวล ส่วนแบ่ง อยู่ใน Config/StaffConfig · จ้างผ่าน ManageService · ไรเดอร์ขับไปส่งอยู่ใน DeliveryService
 --
---   แคชเชียร์   ยืนหลังเคาน์เตอร์ มีคนรอ → คิดเงินให้ (รับราคาที่ลูกค้าขอต่อเลย)
---   คนจัดของ   หยิบเสื้อจากคลังไปแขวนช่องว่าง ตั้งราคาตามที่เจ้าของเลือก
+--   แคชเชียร์   ยืนหลังเคาน์เตอร์ มีคนรอ → คิดเงินให้ ต่อราคาตามที่เจ้าของสั่ง
+--   คนจัดของ   หยิบเสื้อจากคลังไปแขวนช่องว่าง ตั้งราคาตามที่สั่ง ลดราคาตัวที่ลูกค้าบ่นว่าแพง
 --   คนซักซ่อม  ใส่ผ้าเข้าเครื่อง เก็บผ้าที่ซักเสร็จ และเย็บรอยขาดที่มุมทำงานตัวเอง
--- ทุกคนไม่แตะเสื้อป้ายทองและเสื้อตั้งแต่ระดับ StaffSettings.Keep ขึ้นไป
--- มุมทำงาน: มีห้องหลังร้านจะไปยืนในนั้น ไม่มีก็หามุมว่างใกล้งานของตัวเอง
+-- คำสั่งของเจ้าของ (StaffConfig.Orders) อ่านสดทุกรอบงาน เปลี่ยนแล้วมีผลทันที · ไม่มีใครแตะเสื้อป้ายทองหรือเสื้อที่ล็อก
+-- มุมทำงาน: เจ้าของเลือกให้ (entry.Spot) ถ้าไม่เลือก มีห้องหลังร้านจะไปยืนในนั้น ไม่มีก็หามุมว่างใกล้งานของตัวเอง
+-- สั่งพัก = เดินออกจากร้านกลับบ้านไปเลย สั่งทำงานใหม่ค่อยเดินเข้ามา
 
 local PathfindingService = game:GetService("PathfindingService")
 local Players = game:GetService("Players")
@@ -15,6 +16,7 @@ local CustomerConfig = require(ReplicatedStorage.Shared.Config.CustomerConfig)
 local Furniture = require(ReplicatedStorage.Shared.Config.Furniture)
 local Rarities = require(ReplicatedStorage.Shared.Config.Rarities)
 local ShirtRules = require(ReplicatedStorage.Shared.Config.ShirtRules)
+local ShirtTemplates = require(ReplicatedStorage.Shared.Config.ShirtTemplates)
 local StaffConfig = require(ReplicatedStorage.Shared.Config.StaffConfig)
 local PlacementRules = require(ReplicatedStorage.Shared.Building.PlacementRules)
 local ShirtModel = require(ReplicatedStorage.Shared.Building.ShirtModel)
@@ -27,6 +29,7 @@ local PlotService = require(script.Parent.PlotService)
 local SewService = require(script.Parent.SewService)
 local ShopService = require(script.Parent.ShopService)
 local WashService = require(script.Parent.WashService)
+local StockService = require(script.Parent.StockService)
 local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
 local NpcKit = require(script.Parent.Parent.Modules.NpcKit)
 local ShirtCare = require(script.Parent.Parent.Modules.ShirtCare)
@@ -43,7 +46,11 @@ type Worker = {
 	Role: StaffConfig.StaffRole,
 	Npc: Model,
 	Home: Vector3?,
+	HomeRoom: boolean?, -- ตอนเลือกมุมนี้มีห้องหลังร้านหรือยัง
 	NoticedAt: number,
+	BlockedShelves: { [Model]: number }, -- ชั้นที่เดินไปไม่ถึง: ลองใหม่ได้ตอน os.clock เท่านี้
+	Status: string, -- กำลังทำอะไรอยู่ (โชว์ในหน้าต่างจัดการร้าน)
+	Stuck: boolean, -- ทำงานไม่ได้ เจ้าของต้องแก้อะไรสักอย่าง
 }
 local crews: { [Player]: { [string]: Worker } } = {}
 local busyShirts: { [Player]: { [string]: boolean } } = {} -- เสื้อที่พนักงานคนใดคนหนึ่งถืออยู่
@@ -72,6 +79,15 @@ local function resting(worker: Worker): boolean
 	return entry == nil or entry.Off == true
 end
 
+local function orderOf(worker: Worker, orderId: string): string
+	local data = DataService:GetData(worker.Player)
+	return StaffConfig.Order(data and data.StaffSettings, worker.Role.Id, orderId)
+end
+
+local function report(worker: Worker, text: string, stuck: boolean?)
+	worker.Status, worker.Stuck = text, stuck == true
+end
+
 local function setBusy(player: Player, shirtId: string, busy: boolean)
 	busyShirts[player] = busyShirts[player] or {}
 	busyShirts[player][shirtId] = if busy then true else nil
@@ -95,18 +111,23 @@ local function notice(worker: Worker, text: string)
 	end
 end
 
--- พนักงานแตะเสื้อตัวนี้ได้ไหม
-function StaffService:MayTouch(player: Player, shirt): boolean
-	local data = DataService:GetData(player)
-	if not data or shirt.Gold or shirt.Locked then
+-- พนักงานคนนี้แตะเสื้อตัวนี้ได้ไหมตามที่เจ้าของสั่ง (ยังไม่ดูว่าว่างอยู่หรือเปล่า)
+local function allowed(data, shirt, roleId: string): boolean
+	if shirt.Gold or shirt.Locked then
 		return false
 	end
-	local rarity, keep = Rarities.ByName[shirt.Rarity], Rarities.ByName[data.StaffSettings.Keep]
-	if rarity and keep and rarity.Order >= keep.Order then
-		return false
-	end
+	local rarity, keep = Rarities.ByName[shirt.Rarity], Rarities.ByName[StaffConfig.Order(data.StaffSettings, roleId, "Keep")]
+	return not (rarity and keep and rarity.Order >= keep.Order)
+end
+
+local function isFreeShirt(player: Player, shirt): boolean
 	local busy = busyShirts[player]
 	return not (busy and busy[shirt.Id]) and not ShopService:IsDisplayed(player, shirt.Id) and not SewService:IsSewing(player, shirt.Id)
+end
+
+function StaffService:MayTouch(player: Player, shirt, roleId: string): boolean
+	local data = DataService:GetData(player)
+	return data ~= nil and allowed(data, shirt, roleId) and isFreeShirt(player, shirt)
 end
 
 local function needsSew(shirt): string?
@@ -116,6 +137,26 @@ local function needsSew(shirt): string?
 		end
 	end
 	return nil
+end
+
+-- เสื้อตัวนี้มีงานให้คนซักซ่อมไหม: "Sew" | "Wash" | nil (ตามคำสั่งของเจ้าของ)
+--   canWash = ร้านมีเครื่องซัก · ไม่มีเครื่อง ตัวที่ทั้งเปื้อนทั้งขาดก็ยังเย็บให้ก่อนได้
+local function cleanerJob(data, shirt, canWash: boolean): string?
+	if not allowed(data, shirt, "Cleaner") then
+		return nil
+	end
+	local from = Rarities.ByName[StaffConfig.Order(data.StaffSettings, "Cleaner", "From")]
+	if from and Rarities.Get(shirt.Rarity).Order < from.Order then
+		return nil
+	end
+	local what = StaffConfig.Order(data.StaffSettings, "Cleaner", "Do")
+	local stained = what ~= "Sew" and ShirtCare.HasDefect(shirt, "stain")
+	if stained and canWash then
+		return "Wash"
+	elseif what ~= "Wash" and needsSew(shirt) then
+		return "Sew"
+	end
+	return if stained then "Wash" else nil
 end
 
 ---------------------------------------------------------------------
@@ -149,6 +190,22 @@ local function furnitureAt(plot: Model, data, accept: (any) -> boolean): Vector3
 	return nil
 end
 
+local function canReach(from: Vector3, to: Vector3): boolean
+	local path = PathfindingService:CreatePath({ AgentRadius = 1.4, AgentHeight = 5, AgentCanJump = false })
+	local ok = pcall(function()
+		path:ComputeAsync(from, to)
+	end)
+	return ok and path.Status == Enum.PathStatus.Success
+end
+
+-- จุดที่ลองยืนในช่องหนึ่ง (ห้องเล็กช่องเดียวมีชั้นแล้วยังเหลือที่ยืนแค่บางจุด)
+local SPOT_OFFSETS = {}
+for dx = -3, 3, 1.5 do
+	for dz = -3, 3, 1.5 do
+		table.insert(SPOT_OFFSETS, Vector3.new(dx, 0, dz))
+	end
+end
+
 -- หามุมยืนว่าง ๆ: อยากอยู่ใกล้ anchor ไม่ขวางคิว ไม่ชิดพนักงานคนอื่น และเดินไปถึงจริง
 local function findHome(worker: Worker): Vector3?
 	local data = DataService:GetData(worker.Player)
@@ -179,6 +236,12 @@ local function findHome(worker: Worker): Vector3?
 			table.insert(avoid, d.Position)
 		end
 	end
+	local walls = worker.Plot:FindFirstChild("Walls")
+	for _, d in if walls then walls:GetDescendants() else {} do
+		if d:IsA("BasePart") and d.Name == "DoorClear" then
+			table.insert(avoid, d.Position) -- ไม่ยืนขวางประตู
+		end
+	end
 	for _, other in crews[worker.Player] or {} do
 		if other ~= worker and other.Home then
 			table.insert(avoid, other.Home)
@@ -194,7 +257,7 @@ local function findHome(worker: Worker): Vector3?
 		local back = zones.HasBackRoom and not zones.IsFront(cx, cz)
 		local roofed = data.Roofs[key] ~= nil
 		local x, z = ShopGrid.CellCenter(cx, cz)
-		for _, offset in { Vector3.zero, Vector3.new(3, 0, 3), Vector3.new(-3, 0, 3), Vector3.new(3, 0, -3), Vector3.new(-3, 0, -3) } do
+		for _, offset in SPOT_OFFSETS do
 			local world = frame:PointToWorldSpace(Vector3.new(x, 0, z) + offset)
 			local position = Vector3.new(world.X, floorY, world.Z)
 			local score = -(Vector3.new(anchor.X, floorY, anchor.Z) - position).Magnitude
@@ -215,13 +278,9 @@ local function findHome(worker: Worker): Vector3?
 	for _, spot in spots do
 		if isFree(worker.Plot, spot.Position, Vector3.new(3, 4, 3)) then
 			checked += 1
-			local path = PathfindingService:CreatePath({ AgentRadius = 1.4, AgentHeight = 5, AgentCanJump = false })
-			local ok = pcall(function()
-				path:ComputeAsync(root.Position, spot.Position)
-			end)
-			if ok and path.Status == Enum.PathStatus.Success then
+			if canReach(root.Position, spot.Position) then
 				return spot.Position
-			elseif checked >= 5 then
+			elseif checked >= 10 then
 				break
 			end
 		end
@@ -229,14 +288,67 @@ local function findHome(worker: Worker): Vector3?
 	return nil
 end
 
+-- จุดที่เจ้าของเลือกให้ยืน (nil = ไม่ได้เลือก หรือยืนไม่ได้แล้ว)
+local function chosenSpot(worker: Worker): Vector3?
+	local entry = entryOf(worker)
+	local data = DataService:GetData(worker.Player)
+	local frame, floorY = ShopGrid.GetFrame(worker.Plot), PlacementRules.FloorY(worker.Plot)
+	local spot = entry and entry.Spot
+	if not spot or not data or not frame or not floorY then
+		return nil
+	end
+	local cx, cz = ShopGrid.CellAt(spot.X, spot.Z)
+	if not cx or not cz or not data.Land[ShopGrid.CellKey(cx, cz)] then
+		return nil
+	end
+	local world = frame:PointToWorldSpace(Vector3.new(spot.X, 0, spot.Z))
+	local position = Vector3.new(world.X, floorY, world.Z)
+	return if isFree(worker.Plot, position, Vector3.new(1.6, 4, 1.6)) then position else nil
+end
+
 -- กลับมุมตัวเอง (มุมเดิมโดนของวางทับก็หาใหม่)
 local function goHome(worker: Worker)
+	local chosen = chosenSpot(worker)
+	if chosen then
+		worker.Home = chosen
+		walk(worker, chosen)
+		return
+	end
+	local room = StockService:HasRoom(worker.Player)
+	if worker.HomeRoom ~= room then
+		worker.HomeRoom, worker.Home = room, nil -- เพิ่งมีห้องหลังร้าน (หรือทุบไป) หามุมใหม่
+	end
 	if not worker.Home or not isFree(worker.Plot, worker.Home, Vector3.new(2, 4, 2)) then
 		worker.Home = findHome(worker)
 	end
 	if worker.Home and alive(worker) then
 		walk(worker, worker.Home)
 	end
+end
+
+-- เดินไปที่ชั้นเก็บเสื้อ (ห้องหลังร้านก่อน) คืนชั้นที่ไปถึง · ไปไม่ได้สักชั้นก็ไปหยิบที่มุมตัวเองแทน งานไม่หยุด
+local function goToShelf(worker: Worker): StockService.Shelf?
+	local root = rootOf(worker.Npc)
+	local list = StockService:GetShelves(worker.Player)
+	for _, shelf in list do
+		if not root or os.clock() < (worker.BlockedShelves[shelf.Model] or 0) then
+			continue
+		end
+		if isFree(worker.Plot, shelf.Stand, Vector3.new(1.4, 4, 1.4)) and canReach(root.Position, shelf.Stand) then
+			walk(worker, shelf.Stand)
+			if alive(worker) then
+				NpcKit.Face(worker.Npc, shelf.LookAt)
+				task.wait(0.4)
+			end
+			return shelf
+		end
+		worker.BlockedShelves[shelf.Model] = os.clock() + 15
+	end
+	goHome(worker)
+	if #list > 0 and alive(worker) then
+		notice(worker, "เดินไปที่ชั้นเก็บเสื้อไม่ได้ มีของหรือผนังขวางอยู่")
+	end
+	return nil
 end
 
 ---------------------------------------------------------------------
@@ -279,90 +391,233 @@ end
 
 local jobs: { [string]: (Worker) -> number } = {}
 
+local function ownerDistance(player: Player, position: Vector3): number
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart")
+	return if root then ((root :: BasePart).Position - position).Magnitude else math.huge
+end
+
 function jobs.Cashier(worker: Worker): number
+	local player = worker.Player
 	local folder = worker.Plot:FindFirstChild("Furniture")
 	local spot, register = nil, nil
 	for _, model in if folder then folder:GetChildren() else {} do
 		if model:FindFirstChild("CashierSpot") then
-			spot, register = model:FindFirstChild("CashierSpot"), model:FindFirstChild("Register")
+			spot, register = model:FindFirstChild("CashierSpot") :: BasePart?, model:FindFirstChild("Register") :: BasePart?
 			break
 		end
 	end
-	if not spot then
+	if not spot or not register then
+		report(worker, "ร้านยังไม่มีเคาน์เตอร์ วางเคาน์เตอร์ก่อน", true)
+		goHome(worker)
+		notice(worker, "ไม่มีเคาน์เตอร์ให้ยืนเลย")
 		return 2
 	end
-	walk(worker, (spot :: BasePart).Position)
-	if register then
-		NpcKit.Face(worker.Npc, (register :: BasePart).Position)
+	walk(worker, spot.Position)
+	NpcKit.Face(worker.Npc, register.Position)
+
+	-- ลูกค้าคนนี้ควรปล่อยให้เจ้าของคิดเองไหม
+	local function leaveToOwner(waiting): string?
+		if waiting.Waited >= StaffConfig.CashierWait then
+			return nil
+		end
+		local distance = ownerDistance(player, register.Position)
+		if distance <= StaffConfig.OwnerAtCounter and orderOf(worker, "OwnerHere") == "Wait" then
+			return "คุณอยู่ที่เคาน์เตอร์ ปล่อยให้คุณคิดเอง"
+		elseif waiting.Haggle and distance <= StaffConfig.AwayDistance and orderOf(worker, "Haggle") == "Owner" then
+			return "ลูกค้าต่อราคา รอคุณมาคุย"
+		end
+		return nil
 	end
-	if not NPCService:NeedsCashier(worker.Player) then
+
+	local waiting = NPCService:GetWaiting(player)
+	if not waiting then
+		report(worker, "รอลูกค้าที่เคาน์เตอร์")
 		return 0.4
 	end
+	local reason = leaveToOwner(waiting)
+	if reason then
+		report(worker, reason)
+		return 0.4
+	end
+	report(worker, "กำลังคิดเงิน")
 	task.wait(statsOf(worker).Time)
-	if alive(worker) and not resting(worker) and NPCService:NeedsCashier(worker.Player) then
-		if NPCService:CheckoutNext(worker.Player, true) then
-			LedgerService:Add(worker.Player, "Cashier")
-			NpcKit.Say(worker.Npc, "ขอบคุณค่ะ", 1.6)
+	waiting = NPCService:GetWaiting(player)
+	if alive(worker) and not resting(worker) and waiting and not leaveToOwner(waiting) then
+		local result = NPCService:CashierCheckout(player, orderOf(worker, "Haggle"))
+		if result == "Sold" then
+			LedgerService:Add(player, "Cashier")
+			NpcKit.Say(worker.Npc, "ขอบคุณนะ", 1.6)
+		elseif result == "Walked" then
+			NpcKit.Say(worker.Npc, "ลดให้กว่านี้ไม่ได้จริง ๆ", 2.2)
 		end
 	end
 	return 0.2
 end
 
 -- คนซักซ่อมกำลังจะจัดการตัวนี้อยู่ไหม (อย่าเพิ่งเอาไปแขวน)
-local function waitingForCleaner(player: Player, shirt): boolean
-	local data = DataService:GetData(player)
-	local cleaner = data and data.Staff.Cleaner
+local function waitingForCleaner(player: Player, data, shirt): boolean
+	local cleaner = data.Staff.Cleaner
 	if not cleaner or cleaner.Off then
 		return false
 	end
-	if needsSew(shirt) then
-		return true
+	local canWash = #WashService:GetOwnMachines(player) > 0
+	local job = cleanerJob(data, shirt, canWash)
+	return job == "Sew" or (job == "Wash" and canWash)
+end
+
+local function categoryOf(shirt): string
+	local template = ShirtTemplates.Get(shirt.TemplateId)
+	return if template then template.Category else ""
+end
+
+-- เรียงเสื้อที่จะแขวนตามคำสั่ง "แขวนตัวไหนก่อน"
+local function sortForRack(data, ready: { any }, how: string)
+	local trend = ReplicatedStorage:GetAttribute("TrendCategory")
+	table.sort(ready, function(a, b)
+		if how == "Trend" then
+			local hitA, hitB = categoryOf(a) == trend, categoryOf(b) == trend
+			if hitA ~= hitB then
+				return hitA
+			end
+		end
+		local valueA, valueB = ShirtRules.Estimate(a), ShirtRules.Estimate(b)
+		if valueA == valueB then
+			return a.Id < b.Id
+		end
+		return if how == "Low" then valueA < valueB else valueA > valueB
+	end)
+	if how ~= "Variety" then
+		return
 	end
-	return ShirtCare.HasDefect(shirt, "stain") and #WashService:GetOwnMachines(player) > 0
+	-- หลายแนว: หยิบหมวดที่บนราวมีน้อยสุดก่อน ในหมวดเดียวกันเอาตัวแพงก่อน (เรียงไว้แล้ว)
+	local shown: { [string]: number } = {}
+	for _, entry in data.Displayed do
+		local shirt = data.Shirts[entry.ShirtId]
+		if shirt then
+			local category = categoryOf(shirt)
+			shown[category] = (shown[category] or 0) + 1
+		end
+	end
+	local rest = table.clone(ready)
+	for i = 1, math.min(#ready, 12) do -- แขวนรอบหนึ่งไม่เกินไม่กี่ตัว ไม่ต้องเรียงทั้งคลัง
+		local best = 1
+		for index, shirt in rest do
+			if (shown[categoryOf(shirt)] or 0) < (shown[categoryOf(rest[best])] or 0) then
+				best = index
+			end
+		end
+		local shirt = table.remove(rest, best)
+		local category = categoryOf(shirt)
+		shown[category] = (shown[category] or 0) + 1
+		ready[i] = shirt
+	end
+end
+
+local function bandRatio(worker: Worker): number
+	for _, button in CustomerConfig.PriceButtons do
+		if button.Id == orderOf(worker, "Band") then
+			return button.Ratio
+		end
+	end
+	return 1
 end
 
 function jobs.Stocker(worker: Worker): number
 	local player = worker.Player
 	local data = DataService:GetData(player)
 	local stats = statsOf(worker)
-	local empty = ShopService:GetEmptySlots(player)
-	if not data or #empty == 0 then
+	if not data then
+		return 2
+	elseif ShopService:CountSlots(player) == 0 then
+		report(worker, "ร้านยังไม่มีราวให้แขวน", true)
 		goHome(worker)
 		return stats.Rest
 	end
+
+	-- 1) ตัวที่ลูกค้าบ่นว่าแพง
+	if orderOf(worker, "Markdown") == "On" then
+		local key, price = ShopService:FindOverpriced(player, bandRatio(worker))
+		local info = key and ShopService:GetBrowseInfo(player, key)
+		if key and price and info then
+			report(worker, "กำลังลดราคาตัวที่ลูกค้าบ่นว่าแพง")
+			walk(worker, info.Point)
+			NpcKit.Face(worker.Npc, info.LookAt)
+			task.wait(0.5)
+			if alive(worker) and ShopService:StaffReprice(player, key, price) then
+				LedgerService:Add(player, "Markdowns")
+				NpcKit.Say(worker.Npc, "ลดราคาให้หน่อย", 2)
+			end
+			return 1
+		end
+	end
+
+	-- 2) แขวนเสื้อขึ้นช่องว่าง
+	local empty = ShopService:GetEmptySlots(player)
+	if #empty == 0 then
+		report(worker, "ราวเต็มแล้ว รอช่องว่าง")
+		goHome(worker)
+		return math.min(stats.Rest, 3)
+	end
 	local ready = {}
+	local kept, worn, cleaning, stock = 0, 0, 0, 0 -- ตัวที่แขวนไม่ได้ เพราะอะไรบ้าง
+	local skipWorn = orderOf(worker, "Worn") == "Skip"
 	for _, shirt in data.Shirts do
-		if StaffService:MayTouch(player, shirt) and not waitingForCleaner(player, shirt) then
+		if not isFreeShirt(player, shirt) then
+			continue
+		end
+		stock += 1
+		if not allowed(data, shirt, "Stocker") then
+			kept += 1
+		elseif waitingForCleaner(player, data, shirt) then
+			cleaning += 1
+		elseif skipWorn and (needsSew(shirt) or ShirtCare.HasDefect(shirt, "stain")) then
+			worn += 1
+		else
 			table.insert(ready, shirt)
 		end
 	end
 	if #ready == 0 then
+		if stock == 0 then
+			report(worker, "คลังไม่มีเสื้อเหลือ เปิดกระสอบเพิ่มได้เลย", true)
+		elseif cleaning > 0 then
+			report(worker, ("รอซักซ่อมอยู่ %d ตัว"):format(cleaning))
+		elseif worn > kept then
+			report(worker, ("เหลือแต่เสื้อเปื้อนหรือขาด %d ตัว ที่สั่งให้เก็บไว้"):format(worn), true)
+		else
+			report(worker, ("เหลือแต่เสื้อที่สั่งห้ามแตะ %d ตัว"):format(kept), true)
+		end
 		goHome(worker)
-		if alive(worker) then
+		if alive(worker) and worker.Stuck then
 			notice(worker, "ในคลังไม่มีเสื้อที่แขวนได้แล้ว")
 		end
-		return stats.Rest
+		return math.min(stats.Rest, 3)
 	end
-	table.sort(ready, function(a, b)
-		return ShirtRules.Estimate(a) > ShirtRules.Estimate(b)
-	end)
+	sortForRack(data, ready, orderOf(worker, "Pick"))
 
-	local ratio = CustomerConfig.PriceButtons[2].Ratio
-	for _, button in CustomerConfig.PriceButtons do
-		if button.Id == data.StaffSettings.Band then
-			ratio = button.Ratio
+	report(worker, "กำลังไปหยิบเสื้อที่ชั้น")
+	local shelf = goToShelf(worker)
+	if not alive(worker) or resting(worker) then
+		return 1
+	end
+	stats = StaffConfig.StatsOf(worker.Role, (entryOf(worker) :: any).Level, shelf ~= nil and shelf.InRoom)
+	-- ระหว่างเดินมาเจ้าของอาจแขวนเอง ขาย หรือตั้งห้ามแตะไปแล้ว
+	empty = ShopService:GetEmptySlots(player)
+	for index = #ready, 1, -1 do
+		local shirt = ready[index]
+		if data.Shirts[shirt.Id] ~= shirt or not StaffService:MayTouch(player, shirt, "Stocker") then
+			table.remove(ready, index)
 		end
 	end
+	local ratio = bandRatio(worker)
 	local count = math.min(stats.Carry, #empty, #ready)
 	local carrying = {}
 	for i = 1, count do
 		carrying[i] = ready[i]
 		setBusy(player, ready[i].Id, true)
 	end
-	-- ไปหยิบเสื้อที่มุมเก็บของก่อน แล้วค่อยเดินออกมาแขวน
-	goHome(worker)
+	report(worker, ("กำลังเอาเสื้อขึ้นราว %d ตัว"):format(count))
 	for i, shirt in carrying do
-		if not alive(worker) then
+		if not alive(worker) or resting(worker) then
 			break
 		end
 		dropHanger(worker.Npc)
@@ -381,6 +636,7 @@ function jobs.Stocker(worker: Worker): number
 	for _, shirt in carrying do
 		setBusy(player, shirt.Id, false)
 	end
+	report(worker, "พักแป๊บหนึ่ง เดี๋ยวไปหยิบมาเพิ่ม")
 	return stats.Rest
 end
 
@@ -390,20 +646,29 @@ function jobs.Cleaner(worker: Worker): number
 	if not data then
 		return 2
 	end
-	-- 1) เครื่องซัก: เก็บผ้าที่เสร็จ แล้วใส่ชุดใหม่
-	for _, machine in WashService:GetOwnMachines(player) do
-		local job = data.Washing[machine.Id]
-		local stained = {}
-		if machine.Free then
-			for _, shirt in data.Shirts do
-				if #stained < machine.Capacity and ShirtCare.HasDefect(shirt, "stain") and StaffService:MayTouch(player, shirt) then
-					table.insert(stained, shirt.Id)
-				end
-			end
+	local machines = WashService:GetOwnMachines(player)
+	local toWash, toSew = {}, nil
+	for _, shirt in data.Shirts do
+		local job = if isFreeShirt(player, shirt) then cleanerJob(data, shirt, #machines > 0) else nil
+		if job == "Wash" then
+			table.insert(toWash, shirt.Id)
+		elseif job == "Sew" then
+			toSew = toSew or shirt
 		end
+	end
+
+	-- 1) เครื่องซัก: เก็บผ้าที่เสร็จ แล้วใส่ชุดใหม่
+	local running = 0
+	for _, machine in machines do
+		local job = data.Washing[machine.Id]
+		local stained = if machine.Free then table.move(toWash, 1, machine.Capacity, 1, {}) else {}
 		if machine.Ready or #stained > 0 then
 			for _, id in stained do
 				setBusy(player, id, true)
+			end
+			report(worker, if machine.Ready then "กำลังเก็บผ้าที่ซักเสร็จ" else ("กำลังเอาผ้าเข้าเครื่อง %d ตัว"):format(#stained))
+			if not machine.Ready then
+				goToShelf(worker) -- ไปหยิบผ้าเปื้อนที่ชั้นก่อน
 			end
 			local front = machine.Model:GetPivot() * CFrame.new(0, 0, -((machine.Model.PrimaryPart :: BasePart).Size.Z / 2 + 1.8))
 			walk(worker, front.Position)
@@ -419,32 +684,46 @@ function jobs.Cleaner(worker: Worker): number
 				local count = if job then #job.Shirts else 0
 				if WashService:StaffCollect(player, machine.Id) then
 					LedgerService:Add(player, "Cleaner", count)
+					report(worker, ("กำลังเอาผ้าสะอาดเก็บเข้าชั้น %d ตัว"):format(count))
+					goToShelf(worker)
 				end
 			elseif WashService:StaffStart(player, machine.Id, stained) then
 				NpcKit.Say(worker.Npc, ("ซัก %d ตัว"):format(#stained), 2)
 			end
 			return 1
+		elseif not machine.Free then
+			running += 1
 		end
 	end
+
 	-- 2) เย็บรอยขาดทีละตัว
-	for _, shirt in data.Shirts do
-		local defect = needsSew(shirt)
-		if defect and StaffService:MayTouch(player, shirt) then
-			setBusy(player, shirt.Id, true)
-			goHome(worker)
-			local stats = statsOf(worker)
-			NpcKit.Say(worker.Npc, "กำลังเย็บ" .. ShirtRules.Defects[defect].Name, stats.Sew)
-			task.wait(stats.Sew)
-			setBusy(player, shirt.Id, false)
-			if alive(worker) and data.Shirts[shirt.Id] == shirt and not ShopService:IsDisplayed(player, shirt.Id) and ShirtCare.HasDefect(shirt, defect) then
-				ShirtCare.Sew(shirt, defect, ShirtRules.RepairQuote(shirt.Rarity, shirt.Condition).MaxGain, stats.Quality)
-				shirt.CleanedBy = true
-				InventoryService:RecordAlbum(player, shirt)
-				LedgerService:Add(player, "Cleaner")
-				GameEvents.Fire(player, "Sewn", { Amount = 1, ByStaff = true })
-			end
-			return 0.5
+	local defect = toSew and needsSew(toSew)
+	if toSew and defect then
+		local shirt = toSew
+		setBusy(player, shirt.Id, true)
+		report(worker, "กำลังเย็บ " .. ShopService:GetShirtName(shirt))
+		goHome(worker)
+		local stats = statsOf(worker)
+		NpcKit.Say(worker.Npc, "กำลังเย็บ" .. ShirtRules.Defects[defect].Name, stats.Sew)
+		task.wait(stats.Sew)
+		setBusy(player, shirt.Id, false)
+		if alive(worker) and data.Shirts[shirt.Id] == shirt and not ShopService:IsDisplayed(player, shirt.Id) and ShirtCare.HasDefect(shirt, defect) then
+			ShirtCare.Sew(shirt, defect, ShirtRules.RepairQuote(shirt.Rarity, shirt.Condition).MaxGain, stats.Quality)
+			shirt.CleanedBy = true
+			InventoryService:RecordAlbum(player, shirt)
+			LedgerService:Add(player, "Cleaner")
+			GameEvents.Fire(player, "Sewn", { Amount = 1, ByStaff = true })
 		end
+		return 0.5
+	end
+
+	if #toWash > 0 and #machines == 0 then
+		report(worker, ("มีเสื้อเปื้อน %d ตัว แต่ร้านไม่มีเครื่องซัก"):format(#toWash), true)
+		notice(worker, "ขอเครื่องซักผ้าหน่อย")
+	elseif running > 0 then
+		report(worker, "รอเครื่องซักเสร็จ")
+	else
+		report(worker, "ไม่มีเสื้อที่ต้องซักหรือเย็บ")
 	end
 	goHome(worker)
 	return 2.5
@@ -472,40 +751,68 @@ local function dress(npc: Model, role: StaffConfig.StaffRole)
 	NpcKit.Wear(npc, "UpperTorso", Vector3.new(0.5, 0.2, 0.06), CFrame.new(s.X * 0.22, s.Y * 0.25, -s.Z / 2 - 0.12), dark) -- ป้ายชื่อ
 end
 
+-- ให้พัก: เดินออกไปทางเท้าแล้วกลับบ้าน (สั่งทำงานใหม่ Refresh จะเรียกคนเดิมกลับมา)
+local function leave(worker: Worker)
+	report(worker, "กำลังกลับบ้าน")
+	dropHanger(worker.Npc)
+	NpcKit.Say(worker.Npc, "ไว้เจอกันนะ", 3)
+	local frame = ShopGrid.GetFrame(worker.Plot)
+	if frame then
+		walk(worker, frame:PointToWorldSpace(Vector3.new(4 + #worker.Role.Id, 0, -86)))
+	end
+	if alive(worker) then
+		crews[worker.Player][worker.Role.Id] = nil
+	end
+	worker.Npc:Destroy()
+end
+
 local function run(worker: Worker)
 	while alive(worker) do
-		local rest = 1.5
 		if resting(worker) then
-			goHome(worker)
-		else
-			local ok, result = pcall(jobs[worker.Role.Id], worker)
-			if ok then
-				rest = result
-			else
-				warn(("[StaffService] %s สะดุด: %s"):format(worker.Role.Id, tostring(result)))
-				busyShirts[worker.Player] = nil
-				rest = 3
-			end
+			leave(worker)
+			return
 		end
-		task.wait(math.max(rest, 0.2))
+		local rest = 3
+		local ok, result = pcall(jobs[worker.Role.Id], worker)
+		if ok then
+			rest = result
+		else
+			warn(("[StaffService] %s สะดุด: %s"):format(worker.Role.Id, tostring(result)))
+			busyShirts[worker.Player] = nil
+			dropHanger(worker.Npc)
+			report(worker, "สะดุดนิดหน่อย กำลังเริ่มใหม่")
+		end
+		-- พักเป็นช่วงสั้น ๆ: สั่งพักงานหรือสั่งใหม่แล้วไม่ต้องรอจนครบรอบ
+		local wake = os.clock() + math.max(rest, 0.2)
+		while os.clock() < wake and alive(worker) and not resting(worker) do
+			task.wait(math.min(0.5, math.max(wake - os.clock(), 0.05)))
+		end
 	end
 end
 
 local function spawnWorker(player: Player, plot: Model, role: StaffConfig.StaffRole)
 	local npc = NpcKit.Create({
+		Owner = player,
+		Role = role :: any,
 		Shirt = role.Color,
 		Pants = role.Pants,
 		Label = role.Icon .. " " .. role.Name,
 		LabelColor = role.Color:Lerp(Color3.new(1, 1, 1), 0.55),
 	})
+	-- โหลดชุดนานหลายวินาทีได้ ระหว่างนั้นเจ้าของอาจออกเกมหรือปล่อยแปลงไปแล้ว
 	local frame = ShopGrid.GetFrame(plot)
-	if not npc or not frame then
+	if not npc or not frame or not player.Parent or PlotService:GetPlot(player) ~= plot then
+		if npc then
+			npc:Destroy()
+		end
 		return
 	end
 	npc.Name = "Staff_" .. role.Id
 	npc:SetAttribute("StaffRole", role.Id)
 	npc:SetAttribute("OwnerUserId", player.UserId)
-	dress(npc, role)
+	if npc:GetAttribute("Block") then
+		dress(npc, role) -- โหลดยูนิฟอร์มจริงไม่ได้ ใส่ผ้ากันเปื้อนแบบชิ้นส่วนแทน
+	end
 	local humanoid = npc:FindFirstChildOfClass("Humanoid")
 	if humanoid then
 		humanoid.WalkSpeed = WALK_SPEED
@@ -513,11 +820,13 @@ local function spawnWorker(player: Player, plot: Model, role: StaffConfig.StaffR
 	-- เดินเข้าร้านมาจากทางเท้า
 	local at = frame:PointToWorldSpace(Vector3.new(4 + #role.Id, 0, -86))
 	NpcKit.Spawn(npc, at, frame.Position)
-	local worker: Worker = { Player = player, Plot = plot, Role = role, Npc = npc, Home = nil, NoticedAt = os.clock() - NOTICE_EVERY + 20 }
+	local worker: Worker = { Player = player, Plot = plot, Role = role, Npc = npc, Home = nil, NoticedAt = os.clock() - NOTICE_EVERY + 20, BlockedShelves = {}, Status = "กำลังเดินมาที่ร้าน", Stuck = false }
 	crews[player] = crews[player] or {}
 	crews[player][role.Id] = worker
 	task.spawn(run, worker)
 end
+
+local hiring: { [string]: boolean } = {} -- กำลังโหลดตัวอยู่ (กันเรียกซ้ำเป็นสองคน)
 
 -- ให้คนในร้านตรงกับที่จ้างไว้ (เรียกหลังจ้าง และตอนร้านโหลดเสร็จ)
 function StaffService:Refresh(player: Player)
@@ -526,13 +835,66 @@ function StaffService:Refresh(player: Player)
 	if not data or not plot or not plot:GetAttribute("Restored") then
 		return
 	end
-	for roleId in data.Staff do
+	for roleId, entry in data.Staff do
 		local role = StaffConfig.Get(roleId)
 		local worker = crews[player] and crews[player][roleId]
-		if role and jobs[roleId] and not (worker and alive(worker)) then
-			spawnWorker(player, plot, role)
+		local key = player.UserId .. roleId
+		if role and jobs[roleId] and not entry.Off and not (worker and alive(worker)) and not hiring[key] then
+			hiring[key] = true
+			task.spawn(function()
+				local ok, err = pcall(spawnWorker, player, plot, role)
+				hiring[key] = nil
+				if not ok then
+					warn("[StaffService] เรียกพนักงานไม่ได้: " .. tostring(err))
+				end
+			end)
 		end
 	end
+end
+
+-- ตอนนี้แต่ละคนทำอะไรอยู่: [roleId] = { Text, Stuck } (ไรเดอร์ถามที่ DeliveryService)
+function StaffService:GetStatus(player: Player): { [string]: { Text: string, Stuck: boolean } }
+	local result = {}
+	for roleId, worker in crews[player] or {} do
+		result[roleId] = { Text = worker.Status, Stuck = worker.Stuck }
+	end
+	return result
+end
+
+-- ให้ยืนประจำตรงที่เจ้าของยืนอยู่ (clear = กลับไปหาที่เอง) คืน (สำเร็จ?, ข้อความ)
+function StaffService:SetSpot(player: Player, roleId: any, clear: boolean): (boolean, string)
+	local data = DataService:GetData(player)
+	local plot = PlotService:GetPlot(player)
+	local role = StaffConfig.Get(roleId)
+	local entry = data and role and data.Staff[role.Id]
+	if not data or not plot or not role or not role.Spot or not entry then
+		return false, "คนนี้เลือกที่ยืนให้ไม่ได้"
+	end
+	local worker = crews[player] and crews[player][role.Id]
+	if clear then
+		entry.Spot = nil
+		if worker then
+			worker.Home = nil
+		end
+		return true, role.Name .. "จะหาที่ยืนเอง"
+	end
+	local frame, floorY = ShopGrid.GetFrame(plot), PlacementRules.FloorY(plot)
+	local root = player.Character and player.Character:FindFirstChild("HumanoidRootPart") :: BasePart?
+	if not frame or not floorY or not root then
+		return false, "ลองใหม่อีกที"
+	end
+	local at = frame:PointToObjectSpace(root.Position)
+	local cx, cz = ShopGrid.CellAt(at.X, at.Z)
+	if not cx or not cz or not data.Land[ShopGrid.CellKey(cx, cz)] then
+		return false, "ไปยืนในร้านตรงจุดที่อยากให้เขาประจำก่อน"
+	elseif not isFree(plot, Vector3.new(root.Position.X, floorY, root.Position.Z), Vector3.new(1.6, 4, 1.6)) then
+		return false, "ตรงนี้ชิดของเกินไป ขยับออกมานิดหนึ่ง"
+	end
+	entry.Spot = { X = math.round(at.X * 10) / 10, Z = math.round(at.Z * 10) / 10 }
+	if worker then
+		worker.Home = nil
+	end
+	return true, role.Name .. "จะประจำตรงนี้"
 end
 
 local function dismiss(player: Player)

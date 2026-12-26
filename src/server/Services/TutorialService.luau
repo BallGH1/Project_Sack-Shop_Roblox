@@ -19,6 +19,7 @@ local DataService = require(script.Parent.DataService)
 local DeliveryService = require(script.Parent.DeliveryService)
 local PlotService = require(script.Parent.PlotService)
 local SackService = require(script.Parent.SackService)
+local StockService = require(script.Parent.StockService)
 local ShopService = require(script.Parent.ShopService)
 
 local NEAR_FACTORY = 90
@@ -279,6 +280,10 @@ local function onEvent(player: Player, name: string, info)
 		complete(player, data, "Buy")
 	elseif name == "SackStored" and data.Tutorial.Did.Buy then
 		complete(player, data, "Store")
+	elseif name == "Hired" then
+		if info.Role == "Stocker" and not StockService:HasRoom(player) then
+			hint(player, data, "StockRoom")
+		end
 	elseif name == "StorageFull" then
 		hint(player, data, "Shelf")
 	elseif name == "CustomerLost" then

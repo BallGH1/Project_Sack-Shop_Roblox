@@ -68,9 +68,10 @@ function Kit.Bar(parent: Instance, position: UDim2, size: UDim2, color: Color3):
 end
 
 -- แถวแท็บบนสุดของหน้าต่าง: items = { { Id, Name } } คืน (ฟังก์ชันเลือกแท็บ, หน้าของแต่ละแท็บ)
-function Kit.Tabs(parent: Instance, items: { { Id: string, Name: string } }, onSelect: (string) -> ()): ((string) -> (), { [string]: Frame })
+-- width = ความกว้างแถวแท็บ (ไม่ใส่ = เต็มหน้าต่าง) เหลือที่ด้านขวาไว้วางปุ่มอื่นได้
+function Kit.Tabs(parent: Instance, items: { { Id: string, Name: string } }, onSelect: (string) -> (), width: number?): ((string) -> (), { [string]: Frame })
 	local row = Instance.new("Frame")
-	row.Size = UDim2.new(1, 0, 0, 40)
+	row.Size = if width then UDim2.fromOffset(width, 40) else UDim2.new(1, 0, 0, 40)
 	row.BackgroundTransparency = 1
 	row.Parent = parent
 	local layout = Instance.new("UIListLayout")

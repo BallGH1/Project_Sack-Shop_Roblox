@@ -1,19 +1,20 @@
 -- ManageService: หน้าต่าง "จัดการร้าน" ฝั่ง server
 --   จ้าง/อัปพนักงาน (ตัวพนักงานอยู่ใน StaffService) · ซื้อโฆษณา · เปิด/ปิดร้าน · สรุปยอดขายรอบนี้
 -- Remotes.ManageAction (RemoteFunction) คืน (สำเร็จ?, ข้อความ?, ข้อมูลล่าสุด)
---   ("Get") ("Hire", roleId) ("Toggle", roleId) ("Band", id) ("Keep", rarity) ("BuyAd", id) ("Open", boolean)
+--   ("Get") ("Hire", roleId) ("Toggle", roleId) ("Order", { Role, Order, Value }) ("Spot", { Role, Clear? }) ("BuyAd", id) ("Open", boolean)
 -- หน้าร้านมีป้ายเปิด/ปิดตั้งริมทางเท้า เจ้าของกดสลับได้ คนอื่นกดถูกใจร้านได้
 
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
-local CustomerConfig = require(ReplicatedStorage.Shared.Config.CustomerConfig)
 local StaffConfig = require(ReplicatedStorage.Shared.Config.StaffConfig)
 local ShopGrid = require(ReplicatedStorage.Shared.Building.ShopGrid)
 local DataService = require(script.Parent.DataService)
 local PlotService = require(script.Parent.PlotService)
 local LedgerService = require(script.Parent.LedgerService)
 local StaffService = require(script.Parent.StaffService)
+local StockService = require(script.Parent.StockService)
+local DeliveryService = require(script.Parent.DeliveryService)
 local GameEvents = require(script.Parent.Parent.Modules.GameEvents)
 local Notify = require(script.Parent.Parent.Modules.Notify)
 local formatMoney = require(script.Parent.Parent.Modules.Money)
@@ -140,14 +141,30 @@ end
 ---------------------------------------------------------------------
 
 local function snapshot(player: Player, data)
-	local staff = {}
-	for id, entry in data.Staff do
-		staff[id] = { Level = entry.Level, Off = entry.Off == true }
+	local staff, orders = {}, {}
+	local status = StaffService:GetStatus(player) :: { [string]: any }
+	status.Rider = DeliveryService:GetRiderStatus(player)
+	for _, role in StaffConfig.Roles do
+		local entry = data.Staff[role.Id]
+		if entry then
+			local now = status[role.Id]
+			staff[role.Id] = {
+				Level = entry.Level,
+				Off = entry.Off == true,
+				Spot = entry.Spot ~= nil,
+				Status = if now then now.Text elseif entry.Off then "พักอยู่ที่บ้าน" else "กำลังเดินมาที่ร้าน",
+				Stuck = now ~= nil and now.Stuck,
+			}
+		end
+		orders[role.Id] = {}
+		for _, order in role.Orders do
+			orders[role.Id][order.Id] = StaffConfig.Order(data.StaffSettings, role.Id, order.Id)
+		end
 	end
 	return {
 		Staff = staff,
-		Band = data.StaffSettings.Band,
-		Keep = data.StaffSettings.Keep,
+		Orders = orders,
+		StockRoom = StockService:HasRoom(player),
 		Ad = if data.Ad.EndsAt > os.time() then { Id = data.Ad.Id, Left = data.Ad.EndsAt - os.time() } else nil,
 		Open = not player:GetAttribute("ShopClosed"),
 		RushStored = data.RushStored,
@@ -170,7 +187,11 @@ local function hire(player: Player, data, roleId: any): (boolean, string)
 	if not DataService:TrySpend(player, price, if level == 1 then "HireStaff" else "UpgradeStaff") then
 		return false, "เงินไม่พอ! ต้องใช้ " .. formatMoney(price)
 	end
-	data.Staff[role.Id] = { Level = level, Off = current and current.Off }
+	if current then
+		current.Level = level
+	else
+		data.Staff[role.Id] = { Level = level }
+	end
 	StaffService:Refresh(player)
 	GameEvents.Fire(player, "Hired", { Role = role.Id, Level = level, Price = price })
 	return true, if level == 1 then role.Name .. "มาเริ่มงานแล้ว!" else ("%sขึ้นเลเวล %d แล้ว"):format(role.Name, level)
@@ -209,17 +230,20 @@ local function act(player: Player, data, action: any, value: any): (boolean, str
 			return false, "ยังไม่ได้จ้างคนนี้"
 		end
 		entry.Off = if entry.Off then nil else true
-		return true, if entry.Off then role.Name .. "พักงานอยู่" else role.Name .. "กลับมาทำงานแล้ว"
-	elseif action == "Band" then
-		for _, button in CustomerConfig.PriceButtons do
-			if button.Id == value then
-				data.StaffSettings.Band = value
-				return true, "คนจัดของจะตั้งราคาแบบ" .. button.Name
+		StaffService:Refresh(player)
+		return true, if entry.Off then role.Name .. "กำลังกลับไปพัก" else role.Name .. "กำลังมาทำงาน"
+	elseif action == "Order" and type(value) == "table" then
+		if StaffConfig.IsChoice(value.Role, value.Order, value.Value) then
+			local mine = data.StaffSettings[value.Role]
+			if type(mine) ~= "table" then
+				mine = {}
+				data.StaffSettings[value.Role] = mine
 			end
+			mine[value.Order] = value.Value
+			return true, nil
 		end
-	elseif action == "Keep" and table.find(StaffConfig.KeepOptions, value) then
-		data.StaffSettings.Keep = value
-		return true, "พนักงานจะไม่แตะเสื้อ " .. value .. " ขึ้นไป"
+	elseif action == "Spot" and type(value) == "table" then
+		return StaffService:SetSpot(player, value.Role, value.Clear == true)
 	end
 	return false, "คำสั่งไม่ถูกต้อง"
 end

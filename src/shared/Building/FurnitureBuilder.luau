@@ -655,25 +655,109 @@ function builders.SackShelfLarge(model: Model, size: Vector3)
 	sackShelf(model, size, 4)
 end
 
--- ตู้เหล็กบานคู่เก็บเสื้อ มีช่องลมและพับผ้าวางบนหลังตู้
-function builders.ShirtCabinet(model: Model, size: Vector3)
+-- สีผ้าในคลัง (โทนหม่นแบบเสื้อมือสอง)
+local STOCK = {
+	Color3.fromRGB(196, 92, 78),
+	Color3.fromRGB(236, 226, 204),
+	Color3.fromRGB(84, 116, 158),
+	Color3.fromRGB(214, 172, 88),
+	Color3.fromRGB(92, 96, 104),
+	Color3.fromRGB(116, 148, 112),
+	Color3.fromRGB(176, 128, 150),
+}
+
+-- ผ้าในคลัง 1 ชิ้น: StockService ซ่อน/โชว์ตามจำนวนเสื้อจริง เรียงตาม StockIndex
+local function stockPiece(model: Model, index: number, size: Vector3, cframe: CFrame)
+	local p = part(model, "Stock", size, cframe, STOCK[(index * 3) % #STOCK + 1], M.Fabric, false)
+	p:SetAttribute("StockIndex", index)
+	p.CanQuery = false
+	p.CastShadow = false
+	model:SetAttribute("StockParts", index)
+end
+
+-- ชั้นเปิดโล่งวางผ้าพับเป็นกอง: levels ชั้น ชั้นละ columns กอง กองละ perStack ผืน (เต็มทีละกองจากชั้นกลาง)
+local function stockShelf(model: Model, size: Vector3, columns: number, levels: number, perStack: number, post: Color3, deck: Color3)
 	local bottom = -size.Y / 2
-	local steel, dark = Color3.fromRGB(126, 148, 142), Color3.fromRGB(84, 102, 98)
-	local h = size.Y - 1.2
-	local y = bottom + 0.3 + h / 2
-	part(model, "Base", Vector3.new(size.X - 0.4, 0.3, size.Z - 0.4), CFrame.new(0, bottom + 0.15, 0.05), dark, M.Metal)
-	part(model, "Body", Vector3.new(size.X - 0.1, h, size.Z - 0.3), CFrame.new(0, y, 0.1), steel, M.Metal)
-	local face = -size.Z / 2 + 0.2
-	for _, side in { -1, 1 } do
-		local x = side * (size.X / 4 - 0.05)
-		part(model, "Door", Vector3.new(size.X / 2 - 0.25, h - 0.3, 0.12), CFrame.new(x, y, face), steel:Lerp(Color3.new(1, 1, 1), 0.12), M.Metal, false)
-		for i = 0, 3 do
-			part(model, "Vent", Vector3.new(1.1, 0.07, 0.04), CFrame.new(x, y + h / 2 - 0.7 - i * 0.2, face - 0.07), dark, M.Metal, false)
+	local hx, hz = size.X / 2 - 0.13, size.Z / 2 - 0.13
+	local bays = math.max(1, math.round(size.X / 6.5))
+	for bay = 0, bays do
+		local x = -hx + bay * (hx * 2 / bays)
+		for _, z in { -hz, hz } do
+			part(model, "Post", Vector3.new(0.24, size.Y, 0.24), CFrame.new(x, 0, z), post, M.Metal)
 		end
-		part(model, "Handle", Vector3.new(0.12, 0.8, 0.14), CFrame.new(side * 0.28, y, face - 0.1), C.Chrome, M.Metal, false)
 	end
-	for i, color in CLOTHES do
-		part(model, "Folded", Vector3.new(1.7 - i * 0.08, 0.2, 1.3), CFrame.new(-0.8, bottom + 0.3 + h + i * 0.2 - 0.1, 0.1) * CFrame.Angles(0, rad(i * 5 - 12), 0), color, M.Fabric, false)
+	local gap = (size.Y - 0.9) / levels
+	local width = hx * 2 / columns
+	for level = 0, levels do
+		part(model, "Deck", Vector3.new(hx * 2 + 0.2, 0.16, size.Z - 0.1), CFrame.new(0, bottom + 0.4 + level * gap, 0), deck, M.Wood)
+	end
+	local order = {} -- ระดับสายตาก่อน แล้วค่อยชั้นล่างกับชั้นบน
+	for level = 0, levels - 1 do
+		order[level + 1] = level
+	end
+	table.sort(order, function(a, b)
+		local da, db = math.abs(a - (levels - 1) / 2), math.abs(b - (levels - 1) / 2)
+		return if da == db then a < b else da < db
+	end)
+	local thick = math.min((gap - 0.5) / perStack, 0.24)
+	local index = 0
+	for _, level in order do
+		for column = 1, columns do
+			for i = 1, perStack do
+				index += 1
+				local x = (column - (columns + 1) / 2) * width
+				local y = bottom + 0.48 + level * gap + (i - 0.5) * thick
+				local turn = rad((index * 37) % 9 - 4)
+				stockPiece(model, index, Vector3.new(math.min(width - 0.25, 1.6) - (index * 7 % 5) * 0.05, thick * 0.9, size.Z - 0.8 - (index * 3 % 4) * 0.08), CFrame.new(x, y, 0) * CFrame.Angles(0, turn, 0))
+			end
+		end
+	end
+end
+
+-- ชั้นที่ได้ฟรี: ไม้เก่ากับท่อเหล็ก มีป้ายบอกจำนวนเสื้อ
+function builders.StockShelf(model: Model, size: Vector3)
+	stockShelf(model, size, 4, 3, 5, C.Pipe, C.Pallet)
+	local sign = part(model, "StockSign", Vector3.new(4.2, 0.8, 0.12), CFrame.new(0, size.Y / 2 - 0.55, -size.Z / 2 + 0.06), C.Plywood, M.Wood, false)
+	local gui = Instance.new("SurfaceGui")
+	gui.Face = Enum.NormalId.Front
+	gui.SizingMode = Enum.SurfaceGuiSizingMode.PixelsPerStud
+	gui.PixelsPerStud = 60
+	gui.Parent = sign
+	local label = Instance.new("TextLabel")
+	label.Name = "StockText"
+	label.Size = UDim2.fromScale(1, 1)
+	label.BackgroundTransparency = 1
+	label.Font = Enum.Font.GothamBold
+	label.TextSize = 30
+	label.TextColor3 = Color3.fromRGB(74, 48, 30)
+	label.Text = "คลังเสื้อ"
+	label.Parent = gui
+end
+
+function builders.ShirtCabinet(model: Model, size: Vector3)
+	stockShelf(model, size, 2, 4, 3, Color3.fromRGB(84, 102, 98), C.Plywood)
+end
+
+function builders.StockShelfLarge(model: Model, size: Vector3)
+	stockShelf(model, size, 6, 3, 4, Color3.fromRGB(62, 92, 140), C.Pallet)
+end
+
+-- ราวสต๊อก: เสื้อแขวนชิดกันหันข้าง
+function builders.StockRail(model: Model, size: Vector3)
+	local bottom = -size.Y / 2
+	local hx = size.X / 2 - 0.2
+	local railY = size.Y / 2 - 0.4
+	for _, x in { -hx, hx } do
+		part(model, "Post", Vector3.new(0.22, size.Y - 0.6, 0.22), CFrame.new(x, 0, 0), C.DarkMetal, M.Metal)
+		part(model, "Foot", Vector3.new(0.24, 0.24, size.Z - 0.2), CFrame.new(x, bottom + 0.2, 0), C.DarkMetal, M.Metal)
+	end
+	part(model, "Rail", Vector3.new(hx * 2, 0.18, 0.18), CFrame.new(0, railY, 0), C.Chrome, M.Metal, false)
+	part(model, "Deck", Vector3.new(hx * 2, 0.14, size.Z - 0.6), CFrame.new(0, bottom + 0.4, 0), C.Pallet, M.Wood)
+	local count = 15
+	for i = 1, count do
+		local x = (i - (count + 1) / 2) * ((hx * 2 - 0.7) / count)
+		local tall = 2.7 + (i * 5 % 4) * 0.16
+		stockPiece(model, i, Vector3.new(0.24, tall, 1.7), CFrame.new(x, railY - 0.35 - tall / 2, 0) * CFrame.Angles(0, rad((i * 29) % 13 - 6), 0))
 	end
 end
 

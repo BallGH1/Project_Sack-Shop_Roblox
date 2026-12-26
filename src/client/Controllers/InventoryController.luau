@@ -3,6 +3,7 @@
 --              กดการ์ด → แผงรายละเอียด (UI/ShirtDetail: เสื้อ 3D หมุนได้ + ตำหนิ + ราคา) ขึ้นด้านขวาของหน้าต่าง
 --   อัตราสุ่ม : อ่านจาก SackTypes (เปิดเผยอัตราตามกฎ Roblox)
 
+local CollectionService = game:GetService("CollectionService")
 local Players = game:GetService("Players")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
@@ -407,6 +408,31 @@ end
 -- Start
 ---------------------------------------------------------------------
 
+-- กด E ที่ชั้นเก็บเสื้อในร้านตัวเอง = เปิดคลัง (StockService ติด tag ไว้ · สร้างปุ่มฝั่ง client คนอื่นไม่เห็น)
+local function watchShelves()
+	local function added(hitbox: Instance)
+		if hitbox:GetAttribute("OwnerUserId") ~= Players.LocalPlayer.UserId or hitbox:FindFirstChild("StockPrompt") then
+			return
+		end
+		local prompt = Instance.new("ProximityPrompt")
+		prompt.Name = "StockPrompt"
+		prompt.ActionText = "ดูคลังเสื้อ"
+		prompt.ObjectText = "ชั้นเก็บเสื้อ"
+		prompt.MaxActivationDistance = 7
+		prompt.RequiresLineOfSight = false
+		prompt.Parent = hitbox
+		prompt.Triggered:Connect(function()
+			if not inventoryWindow:IsOpen() then
+				inventoryWindow:Toggle()
+			end
+		end)
+	end
+	CollectionService:GetInstanceAddedSignal("StockShelf"):Connect(added)
+	for _, hitbox in CollectionService:GetTagged("StockShelf") do
+		added(hitbox)
+	end
+end
+
 function InventoryController:Start()
 	gui = Instance.new("ScreenGui")
 	gui.Name = "InventoryGui"
@@ -416,6 +442,7 @@ function InventoryController:Start()
 
 	buildInventoryWindow()
 	buildDropRateWindow()
+	watchShelves()
 
 	local _, setInventoryActive = HudController:AddButton(1, "Inventory", "คลังเสื้อ", Enum.KeyCode.G, Color3.fromRGB(226, 132, 58), function()
 		inventoryWindow:Toggle()

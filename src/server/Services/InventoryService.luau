@@ -15,7 +15,7 @@ local InventoryService = {}
 local REQUEST_COOLDOWN = 0.3
 local lastRequest: { [Player]: number } = {}
 
--- ความจุคลัง = ค่าเริ่มต้น + ตู้เก็บเสื้อทุกตู้ในร้าน (without = id ของชิ้นที่ไม่นับ ใช้ตอนเช็คก่อนเก็บตู้)
+-- ความจุคลัง = ค่าเริ่มต้น + ชั้นเก็บเสื้อที่ซื้อเพิ่มทุกชั้น (without = id ของชิ้นที่ไม่นับ ใช้ตอนเช็คก่อนเก็บชั้น)
 function InventoryService:GetCapacity(player: Player, without: string?): number
 	local data = DataService:GetData(player)
 	local capacity = GameConfig.Shirts.InventoryCapacity

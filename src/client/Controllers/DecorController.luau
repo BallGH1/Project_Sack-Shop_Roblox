@@ -1088,6 +1088,7 @@ local function itemFacts(def): { string }
 		table.insert(facts, ("เก็บกระสอบ +%d ใบ"):format(def.SackCapacity))
 	elseif def.ShirtCapacity then
 		table.insert(facts, ("คลังเสื้อ +%d ตัว"):format(def.ShirtCapacity))
+		table.insert(facts, "วางในห้องหลังร้าน คนจัดของไวขึ้น")
 	end
 	if def.PriceBonus and def.PriceBonus > 0 then
 		table.insert(facts, ("ขายแพงขึ้น %d%%"):format(math.floor(def.PriceBonus * 100 + 0.5)))
