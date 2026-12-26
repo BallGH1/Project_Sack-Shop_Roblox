@@ -312,6 +312,22 @@ local function onPlot(player: Player)
 	push(player, true)
 end
 
+-- ผู้เล่นอยู่ขั้นไหนของเกม (หน้าหลังบ้านใช้ดูว่าคนหลุดตรงไหน)
+--   "Tut:<ขั้น>" ยังไม่จบทูทอเรียล · "Goal:<ข้อ>" เป้าหมายต่อไปข้อที่ทำอยู่ · "Goal:All" ครบทุกข้อ
+function TutorialService:StageOf(data): string
+	if not data.Tutorial.Done then
+		local _, step = currentStep(data)
+		return "Tut:" .. (if step then step.Id else "End")
+	end
+	for index, goal in GuideConfig.Goals do
+		local have, need = MEASURE[goal.Id](data, goal.Arg)
+		if have < need then
+			return "Goal:" .. index
+		end
+	end
+	return "Goal:All"
+end
+
 function TutorialService:Start()
 	changed = getRemote("RemoteEvent", "GuideChanged")
 	hintRemote = getRemote("RemoteEvent", "GuideHint")

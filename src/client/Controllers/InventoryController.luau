@@ -394,7 +394,7 @@ function InventoryController:Start()
 	buildInventoryWindow()
 	buildDropRateWindow()
 
-	local _, setInventoryActive = HudController:AddButton(1, "Inventory", "คลังเสื้อ", Enum.KeyCode.G, Color3.fromRGB(240, 138, 44), function()
+	local _, setInventoryActive = HudController:AddButton(1, "Inventory", "คลังเสื้อ", Enum.KeyCode.G, Color3.fromRGB(226, 132, 58), function()
 		inventoryWindow:Toggle()
 	end)
 	inventoryWindow.Opened:Connect(function()

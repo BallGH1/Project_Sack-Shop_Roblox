@@ -551,7 +551,7 @@ function ManageController:Start()
 	bannerGui.Parent = player.PlayerGui
 	createRushBanner(bannerGui)
 
-	local _, setActive = HudController:AddButton(3, "Manage", "จัดการร้าน", Enum.KeyCode.N, Color3.fromRGB(190, 92, 62), function()
+	local _, setActive = HudController:AddButton(3, "Manage", "จัดการร้าน", Enum.KeyCode.N, Color3.fromRGB(192, 94, 72), function()
 		window:Toggle()
 	end)
 	local token = 0

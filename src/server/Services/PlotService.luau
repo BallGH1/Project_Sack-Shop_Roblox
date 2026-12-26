@@ -101,6 +101,8 @@ end
 local function buildPlot(id: number, marker: BasePart): Model
 	local model = Instance.new("Model")
 	model.Name = "Plot" .. id
+	-- streaming: ร้านทุกแปลงโหลดไว้ตลอด (เมนูเลือกแปลง ไปดูร้านคนอื่น ลูกค้าเดินเข้าร้าน)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Persistent
 	-- Base = กรอบแปลงล่องหน ผิวล่าง = พื้นดิน (ShopGrid.GetFrame อ่านจากชิ้นนี้)
 	local size = ShopGrid.Cell * ShopGrid.Count
 	local bottom = marker.CFrame * CFrame.new(0, -marker.Size.Y / 2, 0)
@@ -393,6 +395,7 @@ local function teleportToPlot(player: Player, character: Model)
 	local plot = plotByPlayer[player]
 	local spawnPoint = plot and plot:FindFirstChild("SpawnPoint")
 	if spawnPoint and spawnPoint:IsA("BasePart") and character.Parent then
+		pcall(player.RequestStreamAroundAsync, player, spawnPoint.Position, 3)
 		character:PivotTo(spawnPoint.CFrame + Vector3.new(0, 3, 0))
 	end
 end

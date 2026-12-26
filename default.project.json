@@ -86,6 +86,9 @@
         "GuideAction": {
           "$className": "RemoteFunction"
         },
+        "AdminAction": {
+          "$className": "RemoteFunction"
+        },
         "SaveSettings": {
           "$className": "RemoteEvent"
         }

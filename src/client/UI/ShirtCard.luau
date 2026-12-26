@@ -57,7 +57,7 @@ local function label(parent: Instance, props: { [string]: any }): TextLabel
 	text.TextScaled = true
 	text.TextWrapped = true -- ต้องเปิด ไม่งั้น TextScaled ใต้ UIScale คำนวณตัวหนังสือเล็กผิดปกติ
 	text.Font = Theme.Fonts.Bold
-	text.TextColor3 = Theme.Colors.Text
+	text.TextColor3 = Theme.Dark.Text
 	for key, value in props do
 		if key == "PadX" or key == "PadY" then
 			continue
@@ -408,7 +408,7 @@ function ShirtCard.Create(shirt): Frame
 		if ReplicatedStorage:GetAttribute("TrendCategory") == category.Id then
 			local trendStroke = Instance.new("UIStroke")
 			trendStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-			trendStroke.Color = Theme.Colors.Money
+			trendStroke.Color = Theme.Dark.Money
 			trendStroke.Thickness = 3
 			trendStroke.Parent = chip
 		end
@@ -449,7 +449,7 @@ function ShirtCard.Create(shirt): Frame
 		Size = UDim2.fromScale(0.5, 0.068),
 		Text = "สภาพ",
 		Font = Theme.Fonts.Bold,
-		TextColor3 = Theme.Colors.Muted,
+		TextColor3 = Theme.Dark.Muted,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		PadY = 0.04,
 	})
@@ -498,14 +498,14 @@ function ShirtCard.Create(shirt): Frame
 		BackgroundColor3 = Color3.fromRGB(20, 17, 15),
 		Text = priceText,
 		Font = Theme.Fonts.Title,
-		TextColor3 = Theme.Colors.Money,
+		TextColor3 = Theme.Dark.Money,
 		PadY = 0.14,
 		PadX = 0.06,
 	})
 	corner(price, UDim.new(1, 0))
 	local priceStroke = Instance.new("UIStroke")
 	priceStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	priceStroke.Color = Theme.Colors.Money
+	priceStroke.Color = Theme.Dark.Money
 	priceStroke.Transparency = 0.75
 	priceStroke.Thickness = 1
 	priceStroke.Parent = price

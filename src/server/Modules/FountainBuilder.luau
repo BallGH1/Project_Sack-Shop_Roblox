@@ -306,6 +306,7 @@ function FountainBuilder.Build()
 
 	local fountain = Instance.new("Model")
 	fountain.Name = "Fountain"
+	fountain.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	CollectionService:AddTag(fountain, "FountainShow")
 	local function folder(name: string): Folder
 		local f = Instance.new("Folder")

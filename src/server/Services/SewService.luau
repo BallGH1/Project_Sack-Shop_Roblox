@@ -226,6 +226,7 @@ local function setupStation(station: Model)
 		return
 	end
 	stations[station.Name] = station
+	station.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	CollectionService:AddTag(station, TAG)
 	station:SetAttribute("SewActive", false)
 	local anchor = station:FindFirstChild("PromptAnchor", true) or station.PrimaryPart or station:FindFirstChildWhichIsA("BasePart", true)

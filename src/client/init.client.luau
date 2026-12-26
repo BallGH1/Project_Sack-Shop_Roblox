@@ -25,6 +25,7 @@ local LOAD_ORDER = {
 	"HaggleController", -- ต่อราคากับลูกค้าที่เคาน์เตอร์
 	"VehicleController", -- ขับซาเล้ง + ปุ่มเรียกรถ
 	"TrainController", -- รถไฟสินค้าวิ่งเข้าจอดสถานี (ภาพล้วน)
+	"AdminController", -- หน้าหลังบ้าน (ขึ้นเฉพาะแอดมิน)
 }
 
 for _, name in LOAD_ORDER do

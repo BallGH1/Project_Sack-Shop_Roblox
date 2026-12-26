@@ -131,7 +131,8 @@ local function visit(player: Player, userId: any): (boolean, string)
 		return false, "ไปร้านนี้ไม่ได้ตอนนี้"
 	end
 	lastVisit[player] = os.clock()
-	local at = frame * Vector3.new(6, 4, -87);
+	local at = frame * Vector3.new(6, 4, -87)
+	pcall(player.RequestStreamAroundAsync, player, at, 3);
 	(character :: Model):PivotTo(CFrame.lookAt(at, at + frame.LookVector * -1))
 	return true, if target == player then "กลับถึงร้านแล้ว" else ("ถึงร้านของ %s แล้ว กดถูกใจได้ที่ป้ายหน้าร้าน"):format(target.DisplayName)
 end

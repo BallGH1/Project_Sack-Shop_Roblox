@@ -32,6 +32,8 @@ local LOAD_ORDER = {
 	"RankService", -- อันดับร้าน ไปเที่ยวร้านคนอื่น
 	"TutorialService", -- สอนเล่น เป้าหมายต่อไป คำแนะนำ
 	"StatsService", -- สถิติเข้า Analytics ของ Roblox
+	"MetricsService", -- นับสถิติรายวันไว้ดูในหน้าหลังบ้าน (ใครหลุดตรงไหน)
+	"AdminService", -- หน้าหลังบ้านของแอดมิน: เพิ่มเงิน ให้กระสอบ ดูสถิติ
 	"VehicleService", -- ซาเล้งขนกระสอบ (หลัง SackService และ NPCService: ใช้ collision group ของลูกค้า)
 }
 

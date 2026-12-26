@@ -242,17 +242,38 @@ local function hideLayer(layer: Instance)
 	end
 end
 
+-- streaming: ขอให้ server ส่งแมพรอบจุดที่กล้องจะไปดูมาก่อน (กล้องอยู่ไกลตัวละคร)
+local function streamAround(position: Vector3)
+	if not workspace.StreamingEnabled then
+		return
+	end
+	task.spawn(pcall, player.RequestStreamAroundAsync, player, position, 5)
+end
+
+local labelWatch: RBXScriptConnection? = nil
+local function hideLabel(d: Instance)
+	if d:IsA("BillboardGui") and d.Enabled then
+		d.Enabled = false
+		d:SetAttribute("MenuHidden", true)
+	end
+end
+
 local function setWorldLabels(visible: boolean)
+	if labelWatch then
+		labelWatch:Disconnect()
+		labelWatch = nil
+	end
+	local map = workspace:FindFirstChild("Map")
+	if not visible and map then
+		labelWatch = map.DescendantAdded:Connect(hideLabel) -- ป้ายที่เพิ่งโหลดเข้ามาทีหลัง
+	end
 	-- ป้ายลอยชื่อสถานที่/แปลงในแมพ บังภาพตอนวนกล้อง ซ่อนไว้ก่อน (เฉพาะเครื่องเรา)
 	for _, root in { workspace:FindFirstChild("Map"), workspace:FindFirstChild("Factory") } do
 		if root then
 			for _, d in root:GetDescendants() do
 				if d:IsA("BillboardGui") then
 					if not visible then
-						if d.Enabled then
-							d.Enabled = false
-							d:SetAttribute("MenuHidden", true)
-						end
+						hideLabel(d)
 					elseif d:GetAttribute("MenuHidden") then
 						d.Enabled = true
 						d:SetAttribute("MenuHidden", nil)
@@ -505,6 +526,9 @@ local function flyover()
 	while mode == "title" do
 		local shot = shots[index]
 		currentShot = shot
+		streamAround(shot.LookFrom:Lerp(shot.LookTo, 0.5))
+		local nextShot = shots[index % #shots + 1]
+		streamAround(nextShot.LookFrom:Lerp(nextShot.LookTo, 0.5))
 		shotStart = os.clock()
 		setCaption(index, shot)
 		setSceneFade(1, MenuConfig.FadeTime)
@@ -1039,6 +1063,11 @@ local function setFocus(index: number?)
 	end
 	focusIndex = index
 	focusStart = os.clock()
+	if index and plotById[index] then
+		streamAround(plotById[index].Base.Position)
+	else
+		streamAround(MenuConfig.Overview.LookAt)
+	end
 	cardError.Text = ""
 	local entry = index and plotById[index]
 	if highlight then
@@ -1444,7 +1473,7 @@ local function finish(entry: PlotEntry)
 	table.clear(connections)
 
 	-- ปุ่ม "เสียง" ในแถบซ้าย เปิดหน้าต่างตั้งค่าเสียงตัวเดิม (เพลงเล่นต่อตามค่าที่ผู้เล่นตั้งไว้)
-	local _, setSoundActive = HudController:AddButton(9, "Sound", "เสียง", Enum.KeyCode.M, Color3.fromRGB(120, 86, 200), function()
+	local _, setSoundActive = HudController:AddButton(9, "Sound", "เสียง", Enum.KeyCode.M, Color3.fromRGB(122, 94, 190), function()
 		settingsWindow:Toggle()
 	end)
 	settingsWindow.Opened:Connect(function()

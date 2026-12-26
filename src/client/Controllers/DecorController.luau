@@ -2389,7 +2389,7 @@ function DecorController:Start()
 	buildContextPanel()
 	applyView()
 
-	local _, setActive = HudController:AddButton(2, "Decor", "ตกแต่ง", Enum.KeyCode.B, Color3.fromRGB(53, 168, 77), function()
+	local _, setActive = HudController:AddButton(2, "Decor", "ตกแต่ง", Enum.KeyCode.B, Color3.fromRGB(76, 152, 98), function()
 		setDecorMode(not decorMode)
 	end)
 	setHudActive = setActive

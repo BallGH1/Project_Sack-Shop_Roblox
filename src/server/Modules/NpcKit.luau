@@ -187,6 +187,7 @@ function NpcKit.Create(look: Look?): Model?
 		return nil
 	end
 	local npc = source:Clone()
+	npc.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	local skin, shirt, pants = pick(SKIN_COLORS), options.Shirt or pick(SHIRT_COLORS), options.Pants or pick(PANTS_COLORS)
 	for _, d in npc:GetChildren() do
 		if d:IsA("BasePart") and d.Name ~= "HumanoidRootPart" then

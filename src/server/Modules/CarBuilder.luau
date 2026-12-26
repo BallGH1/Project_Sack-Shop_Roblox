@@ -18,6 +18,7 @@ local GLASS = Color3.fromRGB(140, 190, 212)
 local function tools(name: string)
 	local model = Instance.new("Model")
 	model.Name = name
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 	model.WorldPivot = CFrame.identity
 	local function box(size: Vector3, cframe: CFrame, color: Color3, material: Enum.Material?, shape: Enum.PartType?): Part
 		local p = Instance.new("Part")

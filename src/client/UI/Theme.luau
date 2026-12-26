@@ -5,7 +5,29 @@ local TweenService = game:GetService("TweenService")
 
 local Theme = {}
 
+-- โทนครีม / กระดาษคราฟต์ / น้ำตาลเอสเปรสโซ (ชุดเดียวกับโหมดแต่งร้าน) ใช้กับหน้าต่างและป้ายทั้งเกม
 Theme.Colors = {
+	Backdrop = Color3.fromRGB(234, 222, 203), -- ช่องกรอก / ราง / ช่องว่าง
+	Panel = Color3.fromRGB(251, 245, 235), -- ตัวแผง
+	PanelLight = Color3.fromRGB(243, 232, 215), -- การ์ดบนแผง
+	PanelLighter = Color3.fromRGB(226, 209, 186), -- คราฟต์
+	Stroke = Color3.fromRGB(194, 167, 138),
+	Accent = Color3.fromRGB(214, 134, 34),
+	AccentDark = Color3.fromRGB(166, 98, 24),
+	Text = Color3.fromRGB(59, 40, 30),
+	Muted = Color3.fromRGB(125, 101, 84),
+	Success = Color3.fromRGB(58, 146, 84),
+	Danger = Color3.fromRGB(196, 78, 68),
+	Info = Color3.fromRGB(52, 116, 192),
+	Money = Color3.fromRGB(178, 112, 12),
+	Edge = Color3.fromRGB(78, 52, 36), -- ขอบเข้มของปุ่ม/หน้าต่าง
+	Lip = Color3.fromRGB(214, 192, 160), -- ขอบล่างให้ดูนูน
+	CreamTop = Color3.fromRGB(255, 251, 244),
+	CreamBottom = Color3.fromRGB(243, 231, 211),
+}
+
+-- โทนเข้มแบบเดิม: ใช้บนฉากมืด (หน้าเปิดกระสอบ การ์ดเสื้อ)
+Theme.Dark = {
 	Backdrop = Color3.fromRGB(16, 13, 11),
 	Panel = Color3.fromRGB(33, 28, 25),
 	PanelLight = Color3.fromRGB(47, 40, 35),
@@ -191,15 +213,28 @@ function Theme.AttachHover(button: GuiButton)
 	end)
 end
 
--- หมายเหตุ: UIGradient ย้อมทั้งพื้นและตัวหนังสือของปุ่ม จึงใช้ gradient แค่ "ขาว → เทาอ่อน" (ทำให้มีมิติ)
--- แล้วใส่สีจริงที่ BackgroundColor3 ตัวหนังสือจะไม่ถูกย้อมจนกลืนกับพื้น
+-- ปุ่มนูนแบบโหมดแต่งร้าน: หน้าปุ่ม + ขอบล่างสีเข้ม (ทำด้วย UIGradient ตัดสีที่ 82%) + ขอบเอสเปรสโซ
+-- gradient คูณสีทั้งปุ่ม จึงใส่สีจริงที่ BackgroundColor3 แล้วให้ gradient แค่ทำขอบล่างเข้มลง
 local VARIANTS = {
-	primary = { Color = Color3.fromRGB(246, 176, 64), Text = Color3.fromRGB(46, 28, 8), Stroke = Color3.fromRGB(140, 86, 20) },
-	secondary = { Color = Color3.fromRGB(78, 67, 58), Text = Theme.Colors.Text, Stroke = Theme.Colors.Stroke },
-	success = { Color = Color3.fromRGB(92, 196, 106), Text = Color3.fromRGB(12, 40, 16), Stroke = Color3.fromRGB(40, 110, 52) },
-	danger = { Color = Color3.fromRGB(214, 78, 70), Text = Color3.new(1, 1, 1), Stroke = Color3.fromRGB(120, 32, 28) },
+	primary = { Color = Color3.fromRGB(236, 168, 64), Lip = Color3.fromRGB(184, 122, 34), Text = Color3.fromRGB(59, 40, 30) },
+	secondary = { Color = Color3.fromRGB(230, 214, 191), Lip = Color3.fromRGB(190, 166, 136), Text = Color3.fromRGB(59, 40, 30) },
+	success = { Color = Color3.fromRGB(84, 162, 106), Lip = Color3.fromRGB(53, 110, 70), Text = Color3.new(1, 1, 1) },
+	danger = { Color = Color3.fromRGB(206, 92, 82), Lip = Color3.fromRGB(147, 59, 52), Text = Color3.new(1, 1, 1) },
 }
-local BUTTON_SHADE = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(215, 215, 215))
+
+local function lipSequence(style): ColorSequence
+	local ratio = Color3.new(
+		math.clamp(style.Lip.R / math.max(style.Color.R, 0.01), 0, 1),
+		math.clamp(style.Lip.G / math.max(style.Color.G, 0.01), 0, 1),
+		math.clamp(style.Lip.B / math.max(style.Color.B, 0.01), 0, 1)
+	)
+	return ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
+		ColorSequenceKeypoint.new(0.8, Color3.fromRGB(246, 246, 246)),
+		ColorSequenceKeypoint.new(0.81, ratio),
+		ColorSequenceKeypoint.new(1, ratio),
+	})
+end
 
 function Theme.Button(parent: Instance?, text: string, variant: string?, size: UDim2?): TextButton
 	local style = VARIANTS[variant or "secondary"] or VARIANTS.secondary
@@ -211,12 +246,16 @@ function Theme.Button(parent: Instance?, text: string, variant: string?, size: U
 	b.TextSize = 18
 	b.TextColor3 = style.Text
 	b.Text = text
-	Theme.Corner(b, 10)
+	Theme.Corner(b, 12)
+	local pad = Instance.new("UIPadding")
+	pad.PaddingBottom = UDim.new(0.12, 0) -- ตัวหนังสืออยู่บนหน้าปุ่ม ไม่ทับขอบล่าง
+	pad.Parent = b
 	local shade = Instance.new("UIGradient")
+	shade.Name = "Lip"
 	shade.Rotation = 90
-	shade.Color = BUTTON_SHADE
+	shade.Color = lipSequence(style)
 	shade.Parent = b
-	Theme.Stroke(b, style.Stroke, 2)
+	Theme.Stroke(b, Theme.Colors.Edge, 2)
 	Theme.AttachHover(b)
 	if parent then
 		b.Parent = parent
@@ -227,12 +266,12 @@ end
 -- เปลี่ยนสีปุ่ม (เช่น เปลี่ยนเป็นสีแดงตอนเงินไม่พอ)
 function Theme.SetButtonVariant(button: TextButton, variant: string)
 	local style = VARIANTS[variant] or VARIANTS.secondary
-	local stroke = button:FindFirstChildOfClass("UIStroke")
 	button.BackgroundColor3 = style.Color
-	if stroke then
-		stroke.Color = style.Stroke
-	end
 	button.TextColor3 = style.Text
+	local shade = button:FindFirstChild("Lip")
+	if shade and shade:IsA("UIGradient") then
+		shade.Color = lipSequence(style)
+	end
 end
 
 -- ป้ายเล็ก ๆ (badge) เช่น "พื้น", "+10%"
@@ -284,12 +323,9 @@ function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 	-- ขนาดออกแบบคงที่ แล้วย่อทั้งหน้าต่างด้วย UIScale ให้พอดีจอ (เนื้อหาข้างในไม่เบียด/ไม่ล้น)
 	local design: Vector2 = options.DesignSize or options.MaxSize or Vector2.new(880, 600)
 	frame.Size = UDim2.fromOffset(design.X, design.Y)
-	frame.BackgroundColor3 = Theme.Colors.Panel
+	frame.BackgroundTransparency = 1
 	frame.Visible = false
 	frame.Parent = screenGui
-	Theme.Corner(frame, 16)
-	Theme.Stroke(frame, Theme.Colors.Stroke, 2)
-	Theme.Gradient(frame, Color3.fromRGB(255, 255, 255), Color3.fromRGB(205, 200, 195))
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
 	local fit = 1
@@ -309,47 +345,79 @@ function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 		refit()
 	end)
 
+	-- ตัวแผงครีม + ขอบล่างหนา (แบบแท่นโหมดแต่งร้าน)
+	local lip = Instance.new("Frame")
+	lip.Name = "Lip"
+	lip.Position = UDim2.fromOffset(0, 7)
+	lip.Size = UDim2.fromScale(1, 1)
+	lip.BackgroundColor3 = Theme.Colors.Lip
+	lip.ZIndex = 0
+	lip.Parent = frame
+	Theme.Corner(lip, 20)
+	Theme.Stroke(lip, Theme.Colors.Edge, 2, 0.35)
+	local face = Instance.new("Frame")
+	face.Name = "Face"
+	face.Size = UDim2.fromScale(1, 1)
+	face.BackgroundColor3 = Color3.new(1, 1, 1)
+	face.ZIndex = 0
+	face.Active = true -- คลิกที่ว่างในหน้าต่างไม่ทะลุลงไปในโลก
+	face.Parent = frame
+	Theme.Corner(face, 20)
+	Theme.Stroke(face, Theme.Colors.Stroke, 2)
+	local cream = Instance.new("UIGradient")
+	cream.Rotation = 90
+	cream.Color = ColorSequence.new({
+		ColorSequenceKeypoint.new(0, Theme.Colors.CreamTop),
+		ColorSequenceKeypoint.new(0.15, Theme.Colors.CreamTop),
+		ColorSequenceKeypoint.new(1, Theme.Colors.CreamBottom),
+	})
+	cream.Parent = face
+
 	-- หัวหน้าต่าง
 	local header = Instance.new("Frame")
 	header.Name = "Header"
-	header.Size = UDim2.new(1, 0, 0, 58)
-	header.BackgroundColor3 = Theme.Colors.PanelLight
+	header.Size = UDim2.new(1, 0, 0, 60)
+	header.BackgroundTransparency = 1
+	header.ZIndex = 2
 	header.Parent = frame
-	Theme.Corner(header, 16)
-	-- ปิดมุมล่างของหัวให้ตรง (ทับด้วยแถบสี่เหลี่ยม)
-	local headerFill = Instance.new("Frame")
-	headerFill.Size = UDim2.new(1, 0, 0, 16)
-	headerFill.Position = UDim2.new(0, 0, 1, -16)
-	headerFill.BorderSizePixel = 0
-	headerFill.BackgroundColor3 = Theme.Colors.PanelLight
-	headerFill.Parent = header
-	local accentLine = Instance.new("Frame")
-	accentLine.Size = UDim2.new(1, 0, 0, 2)
-	accentLine.Position = UDim2.new(0, 0, 1, 0)
-	accentLine.BorderSizePixel = 0
-	accentLine.BackgroundColor3 = Theme.Colors.AccentDark
-	accentLine.Parent = header
+	local divider = Instance.new("Frame")
+	divider.Name = "Divider"
+	divider.AnchorPoint = Vector2.new(0.5, 0)
+	divider.Position = UDim2.new(0.5, 0, 1, 0)
+	divider.Size = UDim2.new(1, -32, 0, 2)
+	divider.BorderSizePixel = 0
+	divider.BackgroundColor3 = Theme.Colors.Stroke
+	divider.BackgroundTransparency = 0.3
+	divider.Parent = header
 
-	local icon = Theme.Text(header, {
-		Size = UDim2.fromOffset(40, 40),
-		Position = UDim2.fromOffset(14, 9),
+	local iconBox = Instance.new("Frame")
+	iconBox.Name = "IconBox"
+	iconBox.Position = UDim2.fromOffset(14, 10)
+	iconBox.Size = UDim2.fromOffset(42, 42)
+	iconBox.BackgroundColor3 = Theme.Colors.PanelLighter
+	iconBox.Parent = header
+	Theme.Corner(iconBox, 12)
+	local icon = Theme.Text(iconBox, {
+		Size = UDim2.fromScale(1, 1),
 		Text = options.Icon or "",
-		TextSize = 28,
+		TextSize = 24,
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	icon.Name = "Icon"
+	iconBox.Visible = (options.Icon or "") ~= ""
+	local textX = if iconBox.Visible then 66 else 20
 	local title = Theme.Text(header, {
-		Size = UDim2.new(1, -200, 0, 30),
-		Position = UDim2.fromOffset(58, 6),
+		Size = UDim2.new(1, -200, 0, 32),
+		Position = UDim2.fromOffset(textX, 6),
 		Font = Theme.Fonts.Title,
-		TextSize = 24,
-		TextColor3 = Theme.Colors.Accent,
+		TextSize = 25,
+		TextColor3 = Theme.Colors.Text,
 		Text = options.Title or "",
 	})
 	title.Name = "Title"
 	local subtitle = Theme.Text(header, {
 		Size = UDim2.new(1, -200, 0, 18),
-		Position = UDim2.fromOffset(58, 34),
+		Position = UDim2.fromOffset(textX, 36),
 		Font = Theme.Fonts.Body,
 		TextSize = 14,
 		TextColor3 = Theme.Colors.Muted,
@@ -357,7 +425,7 @@ function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 	})
 	subtitle.Name = "Subtitle"
 
-	local close = Theme.Button(header, "X", "danger", UDim2.fromOffset(38, 38))
+	local close = Theme.Button(header, "X", "danger", UDim2.fromOffset(42, 42))
 	close.Name = "Close"
 	close.AnchorPoint = Vector2.new(1, 0.5)
 	close.Position = UDim2.new(1, -12, 0.5, 0)
@@ -366,9 +434,10 @@ function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 
 	local body = Instance.new("Frame")
 	body.Name = "Body"
-	body.Position = UDim2.fromOffset(16, 72)
-	body.Size = UDim2.new(1, -32, 1, -88)
+	body.Position = UDim2.fromOffset(16, 74)
+	body.Size = UDim2.new(1, -32, 1, -90)
 	body.BackgroundTransparency = 1
+	body.ZIndex = 2
 	body.Parent = frame
 
 	local openedEvent = Instance.new("BindableEvent")
@@ -454,7 +523,7 @@ function Theme.Scroll(parent: Instance): ScrollingFrame
 	scroll.BackgroundTransparency = 1
 	scroll.BorderSizePixel = 0
 	scroll.ScrollBarThickness = 6
-	scroll.ScrollBarImageColor3 = Theme.Colors.AccentDark
+	scroll.ScrollBarImageColor3 = Theme.Colors.Stroke
 	scroll.CanvasSize = UDim2.new()
 	scroll.AutomaticCanvasSize = Enum.AutomaticSize.Y
 	scroll.Parent = parent

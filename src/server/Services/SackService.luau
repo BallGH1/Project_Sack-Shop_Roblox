@@ -150,6 +150,7 @@ local function createSack(typeId: string, id: string?): Sack?
 
 	local model = Instance.new("Model")
 	model.Name = "Sack_" .. sackType.Id
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic
 
 	local body = Instance.new("Part")
 	body.Name = "Body"

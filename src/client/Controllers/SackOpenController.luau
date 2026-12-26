@@ -425,7 +425,7 @@ local function createGui()
 		ray.Size = UDim2.new(0, 110, 1, 0)
 		ray.Rotation = i * 15
 		ray.BorderSizePixel = 0
-		ray.BackgroundColor3 = Theme.Colors.Accent
+		ray.BackgroundColor3 = Theme.Dark.Accent
 		ray.BackgroundTransparency = 0.92
 		ray.Parent = rays
 		fadeGradient(ray, 90, { { 0, 1 }, { 0.5, 0.2 }, { 1, 1 } })
@@ -466,7 +466,7 @@ local function createGui()
 	title.BackgroundTransparency = 1
 	title.TextScaled = true
 	title.Font = Theme.Fonts.Title
-	title.TextColor3 = Theme.Colors.Accent
+	title.TextColor3 = Theme.Dark.Accent
 	title.TextStrokeTransparency = 0.4
 	title.ZIndex = 5
 	title.Parent = gui
@@ -477,19 +477,19 @@ local function createGui()
 	counter.AnchorPoint = Vector2.new(0.5, 0.5)
 	counter.Position = UDim2.fromScale(0.88, 0.1)
 	counter.Size = UDim2.fromOffset(150, 52)
-	counter.BackgroundColor3 = Theme.Colors.Panel
+	counter.BackgroundColor3 = Theme.Dark.Panel
 	counter.BackgroundTransparency = 0.15
 	counter.ZIndex = 6
 	counter.Visible = false
 	counter.Parent = gui
 	pill(counter)
-	Theme.Stroke(counter, Theme.Colors.Accent, 2, 0.2)
+	Theme.Stroke(counter, Theme.Dark.Accent, 2, 0.2)
 	counterText = Instance.new("TextLabel")
 	counterText.Size = UDim2.fromScale(1, 1)
 	counterText.BackgroundTransparency = 1
 	counterText.Font = Theme.Fonts.Title
 	counterText.TextScaled = true
-	counterText.TextColor3 = Theme.Colors.Text
+	counterText.TextColor3 = Theme.Dark.Text
 	counterText.ZIndex = 6
 	counterText.Parent = counter
 	Theme.Padding(counterText, 10, 16)
@@ -529,7 +529,7 @@ local function createGui()
 	hint.BackgroundTransparency = 1
 	hint.TextScaled = true
 	hint.Font = Theme.Fonts.Bold
-	hint.TextColor3 = Theme.Colors.Text
+	hint.TextColor3 = Theme.Dark.Text
 	hint.TextStrokeTransparency = 0.3
 	hint.ZIndex = 25
 	hint.Parent = gui
@@ -542,7 +542,7 @@ local function createGui()
 	summary.BackgroundTransparency = 1
 	summary.TextScaled = true
 	summary.Font = Theme.Fonts.Bold
-	summary.TextColor3 = Theme.Colors.Money
+	summary.TextColor3 = Theme.Dark.Money
 	summary.TextStrokeTransparency = 0.4
 	summary.ZIndex = 25
 	summary.Parent = gui
@@ -1172,7 +1172,7 @@ local function reset()
 			child:Destroy()
 		end
 	end
-	tintRays(Theme.Colors.Accent, 0.92)
+	tintRays(Theme.Dark.Accent, 0.92)
 	overlay.BackgroundColor3 = Color3.new(0, 0, 0)
 	overlay.BackgroundTransparency = 0.25
 	summary.Text = ""
@@ -1268,7 +1268,7 @@ local function show(sackTypeId: string, shirts)
 	sackRoot.Visible = false
 	counter.Visible = false
 	counter.BackgroundTransparency = 0.15
-	tintRays(Theme.Colors.Accent, 0.88)
+	tintRays(Theme.Dark.Accent, 0.88)
 	flash(WARM, 0.5)
 
 	showAll(shirts)

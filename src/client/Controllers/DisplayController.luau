@@ -94,7 +94,29 @@ end
 
 local showPickView: () -> ()
 
--- หน้าเสื้อที่เลือก: ด้านซ้ายการ์ด + ปุ่ม "กลับ" สีแดงใต้การ์ด / ด้านขวาราคา + ปุ่ม วางขาย / วางโชว์
+-- ขั้นราคาของปุ่ม - / + (ราว 5% ปัดให้เป็นเลขสวย)
+local function stepOf(price: number): number
+	local raw = math.max(1, price * 0.05)
+	for _, nice in { 1, 2, 5, 10, 20, 50, 100, 200, 500, 1000, 2000, 5000, 10000 } do
+		if raw <= nice then
+			return nice
+		end
+	end
+	return 10000
+end
+
+local function sectionLabel(parent: Instance, order: number, text: string)
+	return Theme.Text(parent, {
+		LayoutOrder = order,
+		Size = UDim2.new(1, 0, 0, 22),
+		Font = Theme.Fonts.Bold,
+		TextSize = 15,
+		TextColor3 = Theme.Colors.Muted,
+		Text = text,
+	})
+end
+
+-- หน้าเสื้อที่เลือก: ซ้ายการ์ดเสื้อ + หมวด / ขวาราคาประเมิน ช่องราคา ปุ่มราคาเร็ว / ล่างปุ่มยืนยัน
 -- occupied = ช่องนี้มีเสื้ออยู่แล้ว (มาจากการกด E ที่เสื้อที่วางไว้)
 local function showPriceView(shirt, price: number?, occupied: boolean, showOnly: boolean?)
 	viewToken += 1
@@ -102,57 +124,83 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 	if occupied then
 		window.TitleLabel.Text = if showOnly then "เสื้อที่วางโชว์" else "เสื้อที่วางขาย"
 	else
-		window.TitleLabel.Text = "วางเสื้อ"
+		window.TitleLabel.Text = "ตั้งราคาแล้ววาง"
 	end
 	window.SubtitleLabel.Text = currentLabel
 
-	-- ซ้าย: การ์ดเสื้อ + ปุ่มกลับ
+	-- ซ้าย: การ์ดเสื้อ + หมวด
 	local left = Instance.new("Frame")
-	left.Size = UDim2.new(0, 180, 1, 0)
+	left.Name = "Left"
+	left.Size = UDim2.new(0, 196, 1, 0)
 	left.BackgroundTransparency = 1
 	left.Parent = window.Body
 	local card = ShirtCard.Create(shirt)
-	card.Size = UDim2.fromOffset(180, 247)
+	card.Size = UDim2.fromOffset(196, 268)
 	card.Parent = left
-	if not occupied then
-		local back = Theme.Button(left, "กลับ", "danger", UDim2.fromOffset(180, 40))
-		back.Position = UDim2.fromOffset(0, 250)
-		back.Activated:Connect(function()
-			showPickView()
-		end)
+
+	local template = ShirtTemplates.Get(shirt.TemplateId)
+	local category = template and ShirtCategories.Get(template.Category)
+	if category then
+		local trending = ReplicatedStorage:GetAttribute("TrendCategory") == category.Id
+		local chip = Theme.Text(left, {
+			Position = UDim2.fromOffset(0, 278),
+			Size = UDim2.new(1, 0, 0, 32),
+			BackgroundTransparency = 0,
+			BackgroundColor3 = if trending then Color3.fromRGB(250, 226, 170) else Theme.Colors.PanelLighter,
+			TextXAlignment = Enum.TextXAlignment.Center,
+			TextSize = 15,
+			Text = ("%s หมวด%s"):format(category.Icon, category.Name),
+		})
+		Theme.Corner(chip, 10)
+		if trending then
+			Theme.Stroke(chip, Theme.Colors.Accent, 2)
+			Theme.Text(left, {
+				Position = UDim2.fromOffset(0, 314),
+				Size = UDim2.new(1, 0, 0, 36),
+				TextWrapped = true,
+				TextXAlignment = Enum.TextXAlignment.Center,
+				TextSize = 13,
+				TextColor3 = Theme.Colors.Money,
+				Text = ("🔥 กำลังเป็นเทรนด์ ลูกค้าจ่ายเพิ่ม %d%%"):format(math.round(CustomerConfig.Trend.Pay * 100)),
+			})
+		end
 	end
 
-	-- ขวา: ราคา + ปุ่ม
+	-- ขวา
 	local right = Instance.new("Frame")
-	right.Position = UDim2.fromOffset(200, 0)
-	right.Size = UDim2.new(1, -200, 1, 0)
+	right.Name = "Right"
+	right.Position = UDim2.fromOffset(216, 0)
+	right.Size = UDim2.new(1, -216, 1, -64)
 	right.BackgroundTransparency = 1
 	right.Parent = window.Body
 	local list = Instance.new("UIListLayout")
-	list.Padding = UDim.new(0, 10)
+	list.Padding = UDim.new(0, 8)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = right
 
+	-- ราคาประเมิน
+	local heard = not shirt.IsGraded and shirt.Heard
+	local graded = shirt.IsGraded and shirt.TrueValue
 	local info = Instance.new("Frame")
 	info.LayoutOrder = 1
-	local heard = not shirt.IsGraded and shirt.Heard
-	info.Size = UDim2.new(1, 0, 0, if heard then 86 else 64)
+	info.Size = UDim2.new(1, 0, 0, if heard then 92 else 70)
 	info.BackgroundColor3 = Theme.Colors.PanelLight
 	info.Parent = right
-	Theme.Corner(info, 10)
-	Theme.Padding(info, 8, 12)
-	local graded = shirt.IsGraded and shirt.TrueValue
+	Theme.Corner(info, 14)
+	Theme.Stroke(info, Theme.Colors.Stroke, 1.5)
+	Theme.Padding(info, 8, 14)
 	Theme.Text(info, {
 		Size = UDim2.new(1, 0, 0, 20),
 		TextSize = 14,
+		Font = Theme.Fonts.Bold,
 		TextColor3 = Theme.Colors.Muted,
-		Text = if graded then "ราคาจริง (ส่งเกรดแล้ว)" else "ช่วงราคาที่ประเมินได้",
+		Text = if graded then "ราคาจริง (ส่งเกรดแล้ว)" else "ลูกค้าน่าจะยอมจ่ายราว ๆ",
 	})
 	Theme.Text(info, {
 		Position = UDim2.fromOffset(0, 22),
-		Size = UDim2.new(1, 0, 0, 26),
+		Size = UDim2.new(1, 0, 0, 30),
 		Font = Theme.Fonts.Title,
-		TextSize = 22,
+		TextSize = 26,
 		TextColor3 = Theme.Colors.Money,
 		Text = if graded
 			then Theme.FormatMoney(shirt.TrueValue)
@@ -160,7 +208,7 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 	})
 	if heard then
 		Theme.Text(info, {
-			Position = UDim2.fromOffset(0, 50),
+			Position = UDim2.fromOffset(0, 54),
 			Size = UDim2.new(1, 0, 0, 20),
 			TextSize = 14,
 			Font = Theme.Fonts.Body,
@@ -169,83 +217,119 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 		})
 	end
 
-	-- หมวดเสื้อ + เทรนด์
-	local template = ShirtTemplates.Get(shirt.TemplateId)
-	local category = template and ShirtCategories.Get(template.Category)
-	if category then
-		local trending = ReplicatedStorage:GetAttribute("TrendCategory") == category.Id
-		Theme.Text(right, {
-			LayoutOrder = 2,
-			Size = UDim2.new(1, 0, 0, 22),
-			TextSize = 16,
-			TextColor3 = if trending then Theme.Colors.Money else Theme.Colors.Text,
-			Text = if trending
-				then ("%s %s กำลังเป็นเทรนด์ ลูกค้าจ่ายเพิ่มจากป้าย %d%%"):format(category.Icon, category.Name, math.round(CustomerConfig.Trend.Pay * 100))
-				else ("%s หมวด%s"):format(category.Icon, category.Name),
-		})
-	end
+	sectionLabel(right, 2, "ราคาขาย")
 
-	Theme.Text(right, {
-		LayoutOrder = 3,
-		Size = UDim2.new(1, 0, 0, 20),
-		TextWrapped = true,
-		TextSize = 14,
-		Font = Theme.Fonts.Body,
-		TextColor3 = Theme.Colors.Muted,
-		Text = if occupied and showOnly
-			then "💡 วางโชว์อยู่ ลูกค้าไม่หยิบ ใส่ราคาแล้วกดวางขายเพื่อเริ่มขาย"
-			else "💡 วางขาย = ลูกค้าซื้อได้ · วางโชว์ = แต่งร้านเฉย ๆ ไม่ขาย",
-	})
+	-- ช่องราคา: [-] [ราคา  ขายง่าย] [+]
+	local priceRow = Instance.new("Frame")
+	priceRow.LayoutOrder = 3
+	priceRow.Size = UDim2.new(1, 0, 0, 56)
+	priceRow.BackgroundTransparency = 1
+	priceRow.Parent = right
+	local minus = Theme.Button(priceRow, "–", "secondary", UDim2.fromOffset(56, 56))
+	minus.Font = Theme.Fonts.Title
+	minus.TextSize = 26
+	local plus = Theme.Button(priceRow, "+", "secondary", UDim2.fromOffset(56, 56))
+	plus.AnchorPoint = Vector2.new(1, 0)
+	plus.Position = UDim2.fromScale(1, 0)
+	plus.Font = Theme.Fonts.Title
+	plus.TextSize = 26
 
 	local box = Instance.new("TextBox")
-	box.LayoutOrder = 5
-	box.Size = UDim2.new(1, 0, 0, 48)
-	box.BackgroundColor3 = Theme.Colors.Backdrop
+	box.Position = UDim2.fromOffset(64, 0)
+	box.Size = UDim2.new(1, -128, 1, -4)
+	box.BackgroundColor3 = Color3.fromRGB(255, 252, 246)
 	box.ClearTextOnFocus = false
 	box.Font = Theme.Fonts.Title
-	box.TextSize = 24
-	box.TextColor3 = Theme.Colors.Money
-	box.PlaceholderText = "ราคาขาย เช่น 120"
+	box.TextSize = 28
+	box.TextColor3 = Theme.Colors.Text
+	box.TextXAlignment = Enum.TextXAlignment.Left
+	box.PlaceholderText = "ราคา เช่น 120"
 	box.PlaceholderColor3 = Theme.Colors.Muted
 	box.Text = tostring(price or suggestedPrice(shirt))
-	box.Parent = right
-	Theme.Corner(box, 10)
-	Theme.Stroke(box, Theme.Colors.AccentDark, 2)
+	box.Parent = priceRow
+	Theme.Corner(box, 12)
+	Theme.Stroke(box, Theme.Colors.Edge, 2)
+	local boxPad = Instance.new("UIPadding")
+	boxPad.PaddingLeft = UDim.new(0, 40)
+	boxPad.Parent = box
+	Theme.Text(box, {
+		Position = UDim2.fromOffset(-30, 0),
+		Size = UDim2.new(0, 24, 1, 0),
+		Font = Theme.Fonts.Title,
+		TextSize = 24,
+		TextColor3 = Theme.Colors.Money,
+		Text = "฿",
+	})
 
-	-- ราคาสำเร็จรูป: ถูก กลาง แพง (อยู่เหนือช่องราคา กดแล้วเติมให้ ยังแก้เองได้)
+	local outlookChip = Theme.Text(box, {
+		AnchorPoint = Vector2.new(1, 0.5),
+		Position = UDim2.new(1, -10, 0.5, 0),
+		Size = UDim2.fromOffset(0, 30),
+		AutomaticSize = Enum.AutomaticSize.X,
+		BackgroundTransparency = 0,
+		TextXAlignment = Enum.TextXAlignment.Center,
+		TextSize = 15,
+		TextColor3 = Color3.new(1, 1, 1),
+		Text = "",
+	})
+	Theme.Corner(outlookChip, 15)
+	Theme.Padding(outlookChip, 0, 12)
+
+	local function updateOutlook()
+		local value = parsePrice(box.Text)
+		if value and value > 0 then
+			local text, color = outlook(shirt, value)
+			outlookChip.Text = text
+			outlookChip.BackgroundColor3 = color
+			outlookChip.Visible = true
+		else
+			outlookChip.Visible = false
+		end
+	end
+	box:GetPropertyChangedSignal("Text"):Connect(updateOutlook)
+	updateOutlook()
+
+	local function nudge(direction: number)
+		local value = parsePrice(box.Text) or suggestedPrice(shirt)
+		box.Text = tostring(math.max(1, value + direction * stepOf(value)))
+	end
+	minus.Activated:Connect(function()
+		nudge(-1)
+	end)
+	plus.Activated:Connect(function()
+		nudge(1)
+	end)
+
+	-- ราคาเร็ว: ถูก กลาง แพง (กดแล้วเติมให้ ยังแก้เองได้)
 	local quick = Instance.new("Frame")
 	quick.LayoutOrder = 4
-	quick.Size = UDim2.new(1, 0, 0, 46)
+	quick.Size = UDim2.new(1, 0, 0, 48)
 	quick.BackgroundTransparency = 1
 	quick.Parent = right
-	for index, option in CustomerConfig.PriceButtons do
+	local quickList = Instance.new("UIListLayout")
+	quickList.FillDirection = Enum.FillDirection.Horizontal
+	quickList.Padding = UDim.new(0, 8)
+	quickList.Parent = quick
+	for _, option in CustomerConfig.PriceButtons do
 		local value = quickPrice(shirt, option.Ratio)
-		local button = Theme.Button(quick, ("%s %s"):format(option.Name, Theme.FormatMoney(value)), "secondary", UDim2.new(1 / 3, -7, 1, 0))
-		button.Position = UDim2.new((index - 1) / 3, (index - 1) * 3.5, 0, 0)
+		local button = Theme.Button(quick, ("%s  %s"):format(option.Name, Theme.FormatMoney(value)), "secondary", UDim2.new(1 / 3, -6, 1, 0))
 		button.TextSize = 16
 		button.Activated:Connect(function()
 			box.Text = tostring(value)
 		end)
 	end
 
-	local outlookLabel = Theme.Text(box, {
-		AnchorPoint = Vector2.new(1, 0),
-		Position = UDim2.new(1, -12, 0, 0),
-		Size = UDim2.new(0.5, 0, 1, 0),
-		TextXAlignment = Enum.TextXAlignment.Right,
-		TextSize = 16,
-		Text = "",
+	Theme.Text(right, {
+		LayoutOrder = 5,
+		Size = UDim2.new(1, 0, 0, 36),
+		TextWrapped = true,
+		TextSize = 14,
+		Font = Theme.Fonts.Body,
+		TextColor3 = Theme.Colors.Muted,
+		Text = if occupied and showOnly
+			then "วางโชว์อยู่ ลูกค้าไม่หยิบ ใส่ราคาแล้วกดวางขายเพื่อเริ่มขาย"
+			else "วางขาย = ลูกค้าซื้อได้  ·  วางโชว์ = แต่งร้านเฉย ๆ ไม่ขาย",
 	})
-	local function updateOutlook()
-		local value = parsePrice(box.Text)
-		if value and value > 0 then
-			outlookLabel.Text, outlookLabel.TextColor3 = outlook(shirt, value)
-		else
-			outlookLabel.Text = ""
-		end
-	end
-	box:GetPropertyChangedSignal("Text"):Connect(updateOutlook)
-	updateOutlook()
 
 	local function readPrice(): number?
 		local value = parsePrice(box.Text)
@@ -256,79 +340,78 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 		return value
 	end
 
-	-- แถวปุ่มคู่
+	-- แถวปุ่มล่างสุด (ชิดขวา ปุ่มหลักอยู่ขวาสุด)
 	local row = Instance.new("Frame")
-	row.LayoutOrder = 6
-	row.Size = UDim2.new(1, 0, 0, 44)
+	row.Name = "Actions"
+	row.AnchorPoint = Vector2.new(0, 1)
+	row.Position = UDim2.new(0, 216, 1, 0)
+	row.Size = UDim2.new(1, -216, 0, 52)
 	row.BackgroundTransparency = 1
-	row.Parent = right
+	row.Parent = window.Body
 	local rowLayout = Instance.new("UIListLayout")
 	rowLayout.FillDirection = Enum.FillDirection.Horizontal
+	rowLayout.HorizontalAlignment = Enum.HorizontalAlignment.Right
 	rowLayout.Padding = UDim.new(0, 10)
 	rowLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	rowLayout.Parent = row
-	local half = UDim2.new(0.5, -5, 1, 0)
+
+	local function action(text: string, variant: string, width: number, order: number, callback: () -> ())
+		local button = Theme.Button(row, text, variant, UDim2.new(0, width, 1, 0))
+		button.LayoutOrder = order
+		button.Activated:Connect(callback)
+		return button
+	end
 
 	if not occupied then
-		local sell = Theme.Button(row, "🏷️ วางขาย", "primary", half)
-		sell.LayoutOrder = 1
-		sell.Activated:Connect(function()
-			local value = readPrice()
-			if value and send("Display", shirt.Id, value, false) then
+		action("< เลือกตัวอื่น", "secondary", 150, 1, function()
+			showPickView()
+		end)
+		action("👀 วางโชว์", "secondary", 140, 2, function()
+			if send("Display", shirt.Id, parsePrice(box.Text), true) then
 				window:Close()
 			end
 		end)
-		local show = Theme.Button(row, "👀 วางโชว์", "secondary", half)
-		show.LayoutOrder = 2
-		show.Activated:Connect(function()
-			if send("Display", shirt.Id, parsePrice(box.Text), true) then
+		action("🏷️ วางขาย", "primary", 190, 3, function()
+			local value = readPrice()
+			if value and send("Display", shirt.Id, value, false) then
 				window:Close()
 			end
 		end)
 		return
 	end
 
+	action("เก็บกลับคลัง", "danger", 140, 1, function()
+		if send("Unlist") then
+			window:Close()
+		end
+	end)
 	if showOnly then
-		local sell = Theme.Button(row, "🏷️ วางขายราคานี้", "primary", UDim2.fromScale(1, 1))
-		sell.Activated:Connect(function()
+		action("🏷️ วางขายราคานี้", "primary", 220, 3, function()
 			local value = readPrice()
 			if value and send("SetPrice", value) then
 				window:Close()
 			end
 		end)
 	else
-		local update = Theme.Button(row, "อัปเดตราคา", "primary", half)
-		update.LayoutOrder = 1
-		update.Activated:Connect(function()
+		action("👀 เปลี่ยนเป็นโชว์", "secondary", 170, 2, function()
+			if send("ShowOnly") then
+				window:Close()
+			end
+		end)
+		action("อัปเดตราคา", "primary", 170, 3, function()
 			local value = readPrice()
 			if value and send("SetPrice", value) then
 				window:Close()
 			end
 		end)
-		local toShow = Theme.Button(row, "👀 เปลี่ยนเป็นวางโชว์", "secondary", half)
-		toShow.LayoutOrder = 2
-		toShow.TextSize = 16
-		toShow.Activated:Connect(function()
-			if send("ShowOnly") then
-				window:Close()
-			end
-		end)
 	end
-
-	local unlist = Theme.Button(right, "เก็บกลับคลัง", "danger", UDim2.new(1, 0, 0, 40))
-	unlist.LayoutOrder = 7
-	unlist.Activated:Connect(function()
-		if send("Unlist") then
-			window:Close()
-		end
-	end)
 end
 
 function showPickView()
 	viewToken += 1
 	local token = viewToken
 	clearBody()
-	window.TitleLabel.Text = "เลือกเสื้อที่จะวาง"
+	window.TitleLabel.Text = "เลือกเสื้อมาวาง"
 	window.SubtitleLabel.Text = currentLabel
 
 	local loadingLabel = Theme.Text(window.Body, { Size = UDim2.new(1, 0, 0, 30), TextColor3 = Theme.Colors.Muted, Text = "กำลังโหลดคลัง..." })
@@ -412,9 +495,7 @@ function DisplayController:Start()
 		Name = "DisplayWindow",
 		Title = "วางเสื้อ",
 		Icon = "🏷️",
-		Size = UDim2.fromScale(0.6, 0.66),
-		MinSize = Vector2.new(600, 420),
-		MaxSize = Vector2.new(840, 540),
+		DesignSize = Vector2.new(800, 470),
 	})
 	window.Closed:Connect(function()
 		currentSlot = nil

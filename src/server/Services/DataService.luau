@@ -91,6 +91,8 @@ local function newTemplate()
 		Daily = { Day = 0, Tasks = {}, Streak = 0, LastDone = 0 }, -- ภารกิจรายวัน (DailyService)
 		Tutorial = { Did = {}, Done = false, Sack = false, Hints = {} }, -- ขั้นที่ทำแล้ว / จบหรือข้าม / ได้กระสอบฟรีแล้ว / คำแนะนำที่เคยเห็นแล้ว (TutorialService)
 		OpenedTypes = {}, -- [sackTypeId] = true กระสอบแบบที่เคยเปิด
+		FirstSeen = 0, -- os.time ที่เข้าเกมครั้งแรก (0 = ผู้เล่นรุ่นก่อนมีช่องนี้) MetricsService ใช้นับคนกลับมาเล่น
+		LastDay = "", -- วันล่าสุดที่เข้าเล่น (YYYY-MM-DD เวลาไทย)
 		Stats = {
 			TotalEarned = 0,
 			SacksOpened = 0,
@@ -318,11 +320,23 @@ local function onPlayerAdded(player: Player)
 	profileLoadedEvent:Fire(player)
 end
 
+-- เรียกทันที (ไม่รอ) ตอนผู้เล่นออก ก่อนข้อมูลถูกตัดออกไปเซฟ: callback(player, data)
+local releaseCallbacks: { (Player, any) -> () } = {}
+function DataService:OnRelease(callback: (Player, any) -> ())
+	table.insert(releaseCallbacks, callback)
+end
+
 local function onPlayerRemoving(player: Player)
 	local profile = profiles[player]
 	if not profile then
 		leftDuringLoad[player] = true
 		return
+	end
+	for _, callback in releaseCallbacks do
+		local ok, err = pcall(callback, player, profile.Data)
+		if not ok then
+			warn("[DataService] OnRelease: " .. tostring(err))
+		end
 	end
 	profiles[player] = nil -- ตัดออกก่อน ระบบอื่นจะได้แก้ข้อมูลไม่ได้ระหว่างเซฟ
 	saveWithRetry(player, profile, true)
@@ -365,8 +379,8 @@ function DataService:GetMoney(player: Player): number?
 	return profile and profile.Data.Money
 end
 
--- เงินที่ได้คืนจากของที่ซื้อไปแล้ว ไม่นับเป็นรายได้ (ไม่งั้นซื้อ ขายคืน วนไปก็ขึ้นอันดับได้)
-local REFUNDS = { SellFurniture = true, SellWall = true, SellRoof = true, BuildWallRefund = true }
+-- เงินที่ได้คืนจากของที่ซื้อไปแล้ว / แอดมินให้ ไม่นับเป็นรายได้ (ไม่งั้นซื้อ ขายคืน วนไปก็ขึ้นอันดับได้)
+local REFUNDS = { SellFurniture = true, SellWall = true, SellRoof = true, BuildWallRefund = true, Admin = true }
 
 -- เพิ่มเงิน (เช่น ขายเสื้อได้) คืน true ถ้าสำเร็จ
 function DataService:AddMoney(player: Player, amount: number, reason: string?): boolean

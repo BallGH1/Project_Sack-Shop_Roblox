@@ -365,7 +365,7 @@ function DeliveryController:Start()
 	gui.Parent = player:WaitForChild("PlayerGui")
 	buildWindow(gui)
 
-	local _, setActive = HudController:AddButton(4, "Delivery", "งานส่ง", Enum.KeyCode.J, Color3.fromRGB(184, 116, 60), function()
+	local _, setActive = HudController:AddButton(4, "Delivery", "งานส่ง", Enum.KeyCode.J, Color3.fromRGB(170, 116, 72), function()
 		window:Toggle()
 	end)
 	local token = 0

@@ -237,7 +237,7 @@ function QuestController:Start()
 	globalList = listIn(pages.Rank, 0.6, 0.4, "รายได้รวมทั้งเกม")
 	select("Daily")
 
-	local tile, setActive = HudController:AddButton(5, "Quest", "ภารกิจ", Enum.KeyCode.K, Color3.fromRGB(214, 58, 106), function()
+	local tile, setActive = HudController:AddButton(5, "Quest", "ภารกิจ", Enum.KeyCode.K, Color3.fromRGB(200, 76, 104), function()
 		window:Toggle()
 	end)
 	-- ตัวเลขแดงบนปุ่ม = ภารกิจที่เหลือวันนี้
@@ -251,9 +251,12 @@ function QuestController:Start()
 		Font = Theme.Fonts.Title,
 		TextSize = 15,
 		Visible = false,
+		ZIndex = 4,
+		TextColor3 = Color3.new(1, 1, 1),
 		Text = "",
 	})
 	Theme.Corner(count, 13)
+	Theme.Stroke(count, Theme.Colors.Edge, 2)
 	badge = count
 	window.Opened:Connect(function()
 		setActive(true)

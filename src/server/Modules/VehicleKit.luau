@@ -14,6 +14,7 @@ local M = Enum.Material
 function VehicleKit.New(name: string, rootSize: Vector3)
 	local model = Instance.new("Model")
 	model.Name = name
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- streaming: โหลดทั้งคันพร้อมกัน
 
 	local root = Instance.new("Part")
 	root.Name = "Root"

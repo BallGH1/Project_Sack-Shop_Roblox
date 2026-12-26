@@ -302,6 +302,7 @@ end
 
 local function setupMachine(model: Model, ref: string, objectText: string)
 	model:SetAttribute("WasherRef", ref)
+	model.ModelStreamingMode = Enum.ModelStreamingMode.Atomic -- client อ่านชิ้นส่วนเครื่องตอนแอนิเมชัน
 	CollectionService:AddTag(model, TAG)
 	local anchor = model.PrimaryPart or model:FindFirstChildWhichIsA("BasePart", true)
 	if anchor and not anchor:FindFirstChild("WashPrompt") then

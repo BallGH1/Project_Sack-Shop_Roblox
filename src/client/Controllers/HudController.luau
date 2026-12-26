@@ -9,6 +9,20 @@ local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 local UIIcons = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("UIIcons"))
+local Glyph = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Glyph"))
+
+-- ปุ่มแถบซ้าย → ไอคอนเส้น (UI/Glyph) แทนรูป
+local GLYPHS = {
+	Inventory = "Shirt",
+	Decor = "Decor",
+	Manage = "Shop",
+	Delivery = "Box",
+	Quest = "Trophy",
+	Album = "Book",
+	Saleng = "Trike",
+	Sound = "Note",
+	Admin = "Chart",
+}
 
 local HudController = {}
 
@@ -39,11 +53,12 @@ local function popDelta(delta: number)
 		Font = Theme.Fonts.Title,
 		TextSize = 22,
 		TextColor3 = if delta > 0 then Theme.Colors.Success else Theme.Colors.Danger,
-		TextStrokeTransparency = 0.4,
+		TextStrokeColor3 = Theme.Colors.CreamTop,
+		TextStrokeTransparency = 0.1,
 		Text = (if delta > 0 then "+" else "-") .. Theme.FormatMoney(math.abs(delta)),
 	})
 	-- วางให้อยู่ระดับเดียวกับป้ายเงิน
-	local pill = column:FindFirstChild("Money") :: Frame
+	local pill = column:FindFirstChild("Money") :: Frame -- ตัวห่อป้ายเงิน
 	label.Position = UDim2.fromOffset(pill.AbsolutePosition.X + pill.AbsoluteSize.X + 10, pill.AbsolutePosition.Y + pill.AbsoluteSize.Y / 2)
 	local tween = TweenService:Create(label, TweenInfo.new(1.2, Enum.EasingStyle.Quad, Enum.EasingDirection.Out), {
 		Position = label.Position - UDim2.fromOffset(0, 34),
@@ -79,36 +94,52 @@ local function animateMoney(target: number)
 end
 
 local function createMoneyPill()
+	-- ชิปครีมแบบโหมดแต่งร้าน: ขอบล่างหนา + เหรียญทอง
+	local holder = Instance.new("Frame")
+	holder.Name = "Money"
+	holder.LayoutOrder = 0
+	holder.Size = UDim2.fromOffset(TILE_SIZE * 2 + 10, 50)
+	holder.BackgroundTransparency = 1
+	holder.Parent = column
+	local lip = Instance.new("Frame")
+	lip.Name = "Lip"
+	lip.Position = UDim2.fromOffset(0, 4)
+	lip.Size = UDim2.new(1, 0, 1, -4)
+	lip.BackgroundColor3 = Theme.Colors.Lip
+	lip.Parent = holder
+	Theme.Corner(lip, 16)
+	Theme.Stroke(lip, Theme.Colors.Edge, 2)
 	local pill = Instance.new("Frame")
-	pill.Name = "Money"
-	pill.LayoutOrder = 0
-	pill.Size = UDim2.fromOffset(TILE_SIZE * 2 + 10, 46)
+	pill.Name = "Face"
+	pill.Size = UDim2.new(1, 0, 1, -4)
 	pill.BackgroundColor3 = Theme.Colors.Panel
-	pill.Parent = column
-	Theme.Corner(pill, 23)
-	Theme.Stroke(pill, Theme.Colors.AccentDark, 2)
-	Theme.Gradient(pill, Color3.fromRGB(255, 255, 255), Color3.fromRGB(200, 195, 190))
+	pill.Parent = holder
+	Theme.Corner(pill, 16)
+	Theme.Stroke(pill, Theme.Colors.Edge, 2)
 
-	local coin = Theme.Text(pill, {
-		Size = UDim2.fromOffset(34, 34),
-		Position = UDim2.fromOffset(6, 6),
-		BackgroundTransparency = 0,
-		BackgroundColor3 = Theme.Colors.Money,
-		TextColor3 = Color3.fromRGB(110, 70, 10),
-		Font = Theme.Fonts.Title,
-		TextSize = 27,
-		Text = "฿",
-		TextXAlignment = Enum.TextXAlignment.Center,
-	})
+	local coin = Instance.new("Frame")
+	coin.Name = "Coin"
+	coin.Size = UDim2.fromOffset(34, 34)
+	coin.Position = UDim2.fromOffset(6, 6)
+	coin.BackgroundColor3 = Color3.fromRGB(236, 168, 64)
+	coin.Parent = pill
 	Theme.Corner(coin, 17)
-	Theme.Stroke(coin, Color3.fromRGB(200, 140, 30), 2)
-
-	moneyLabel = Theme.Text(pill, {
-		Size = UDim2.new(1, -52, 1, 0),
-		Position = UDim2.fromOffset(46, 0),
+	Theme.Stroke(coin, Color3.fromRGB(184, 122, 34), 2)
+	Theme.Text(coin, {
+		Size = UDim2.fromScale(1, 1),
+		TextXAlignment = Enum.TextXAlignment.Center,
 		Font = Theme.Fonts.Title,
 		TextSize = 22,
-		TextColor3 = Theme.Colors.Money,
+		TextColor3 = Theme.Colors.Edge,
+		Text = "฿",
+	})
+
+	moneyLabel = Theme.Text(pill, {
+		Size = UDim2.new(1, -54, 1, 0),
+		Position = UDim2.fromOffset(48, 0),
+		Font = Theme.Fonts.Title,
+		TextSize = 22,
+		TextColor3 = Theme.Colors.Text,
 		Text = "฿0",
 	})
 
@@ -151,65 +182,115 @@ end
 -- เพิ่มปุ่มกระเบื้องด้านซ้าย (รูปด้านบน + ชื่อด้านล่าง) คืนปุ่มกับฟังก์ชันตั้งสถานะ "กำลังเปิดอยู่"
 --   iconKey = คีย์ใน Config/UIIcons, color = สีกระเบื้อง
 function HudController:AddButton(order: number, iconKey: string, text: string, hotkey: Enum.KeyCode?, color: Color3, callback: () -> ()): (TextButton, (boolean) -> ())
+	-- กระเบื้องนูน 3 ชั้น (ขอบเข้ม > ขอบล่างสีเข้มของปุ่ม > หน้าปุ่ม) แบบปุ่มในโหมดแต่งร้าน
 	local tile = Instance.new("TextButton")
 	tile.Name = text
 	tile.LayoutOrder = order
 	tile.AutoButtonColor = false
 	tile.Text = ""
+	tile.BackgroundTransparency = 1
 	tile.Size = UDim2.fromOffset(TILE_SIZE, TILE_SIZE + 6)
-	tile.BackgroundColor3 = color
 	tile.Parent = grid
-	Theme.Corner(tile, 18)
-	local stroke = Theme.Stroke(tile, Color3.fromRGB(42, 29, 20), 3)
-	-- เงาด้านล่างให้ดูนูน (gradient ไม่กระทบรูป/ตัวหนังสือที่เป็นลูก)
-	local shade = Instance.new("UIGradient")
-	shade.Rotation = 90
-	shade.Color = ColorSequence.new({
-		ColorSequenceKeypoint.new(0, Color3.new(1, 1, 1)),
-		ColorSequenceKeypoint.new(0.8, Color3.fromRGB(235, 235, 235)),
-		ColorSequenceKeypoint.new(1, Color3.fromRGB(150, 150, 150)),
-	})
-	shade.Parent = tile
-	Theme.AttachHover(tile)
 
-	Theme.Icon(tile, UIIcons[iconKey] or { Id = 0, Emoji = "?" }, UDim2.fromOffset(62, 62), UDim2.new(0.5, -31, 0, 6))
-	Theme.Text(tile, {
+	local shell = Instance.new("Frame")
+	shell.Name = "Shell"
+	shell.AnchorPoint = Vector2.new(0.5, 0.5)
+	shell.Position = UDim2.fromScale(0.5, 0.5)
+	shell.Size = UDim2.fromScale(1, 1)
+	shell.BackgroundColor3 = Theme.Colors.Edge
+	shell.Parent = tile
+	Theme.Corner(shell, 20)
+	local scale = Instance.new("UIScale")
+	scale.Parent = shell
+	local ring = Theme.Stroke(shell, Theme.Colors.CreamTop, 3)
+	ring.Enabled = false
+
+	local lip = Instance.new("Frame")
+	lip.Name = "Lip"
+	lip.Position = UDim2.fromOffset(3, 3)
+	lip.Size = UDim2.new(1, -6, 1, -6)
+	lip.BackgroundColor3 = color:Lerp(Color3.new(0, 0, 0), 0.32)
+	lip.Parent = shell
+	Theme.Corner(lip, 17)
+
+	local LIP = 6
+	local up, down = UDim2.fromOffset(3, 3), UDim2.fromOffset(3, 3 + LIP - 2)
+	local face = Instance.new("Frame")
+	face.Name = "Face"
+	face.Position = up
+	face.Size = UDim2.new(1, -6, 1, -6 - LIP)
+	face.BackgroundColor3 = color
+	face.Parent = shell
+	Theme.Corner(face, 17)
+	-- แสงบนหน้าปุ่มจาง ๆ
+	local sheen = Instance.new("UIGradient")
+	sheen.Rotation = 90
+	sheen.Color = ColorSequence.new(Color3.new(1, 1, 1), Color3.fromRGB(228, 228, 228))
+	sheen.Parent = face
+
+	local glyphName = GLYPHS[iconKey]
+	if glyphName and Glyph.Has(glyphName) then
+		local glyph = Glyph.Draw(face, glyphName, 40, Color3.new(1, 1, 1))
+		glyph.Position = UDim2.new(0.5, 0, 0, 30)
+	else
+		Theme.Icon(face, UIIcons[iconKey] or { Id = 0, Emoji = "?" }, UDim2.fromOffset(50, 50), UDim2.new(0.5, -25, 0, 4))
+	end
+	Theme.Text(face, {
 		AnchorPoint = Vector2.new(0.5, 1),
-		Position = UDim2.new(0.5, 0, 1, -6),
+		Position = UDim2.new(0.5, 0, 1, -5),
 		Size = UDim2.new(1, -6, 0, 22),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Font = Theme.Fonts.Title,
-		TextSize = 16,
+		TextSize = 15,
 		TextColor3 = Color3.new(1, 1, 1),
-		TextStrokeColor3 = Color3.fromRGB(42, 29, 20),
-		TextStrokeTransparency = 0.1,
 		Text = text,
 	})
 	if hotkey then
 		local badge = Theme.Text(tile, {
 			AnchorPoint = Vector2.new(0.5, 0.5),
-			Position = UDim2.new(1, -4, 0, 4),
-			Size = UDim2.fromOffset(26, 26),
+			Position = UDim2.new(1, -6, 0, 6),
+			Size = UDim2.fromOffset(24, 24),
 			BackgroundTransparency = 0,
-			BackgroundColor3 = Color3.new(1, 1, 1),
+			BackgroundColor3 = Theme.Colors.CreamTop,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Font = Theme.Fonts.Title,
-			TextSize = 14,
-			TextColor3 = color,
+			TextSize = 13,
+			TextColor3 = Theme.Colors.Text,
+			ZIndex = 3,
 			Text = hotkey.Name,
 		})
-		Theme.Corner(badge, 13)
-		Theme.Stroke(badge, Color3.fromRGB(42, 29, 20), 2)
+		Theme.Corner(badge, 12)
+		Theme.Stroke(badge, Theme.Colors.Edge, 2)
 		hotkeys[hotkey] = callback
 		table.insert(hotkeyBadges, badge)
 		badge.Visible = not isTouch()
 	end
 
+	local quick = TweenInfo.new(0.1, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
+	local bounce = TweenInfo.new(0.3, Enum.EasingStyle.Back, Enum.EasingDirection.Out)
+	local hovering = false
+	tile.MouseEnter:Connect(function()
+		hovering = true
+		TweenService:Create(scale, quick, { Scale = 1.05 }):Play()
+	end)
+	tile.MouseLeave:Connect(function()
+		hovering = false
+		TweenService:Create(scale, quick, { Scale = 1 }):Play()
+		TweenService:Create(face, bounce, { Position = up }):Play()
+	end)
+	tile.MouseButton1Down:Connect(function()
+		TweenService:Create(face, quick, { Position = down }):Play()
+		TweenService:Create(scale, quick, { Scale = 0.97 }):Play()
+	end)
+	tile.MouseButton1Up:Connect(function()
+		TweenService:Create(face, bounce, { Position = up }):Play()
+		TweenService:Create(scale, bounce, { Scale = if hovering then 1.05 else 1 }):Play()
+	end)
 	tile.Activated:Connect(callback)
 
 	local function setActive(active: boolean)
-		stroke.Color = if active then Color3.new(1, 1, 1) else Color3.fromRGB(42, 29, 20)
-		stroke.Thickness = if active then 4 else 3
+		ring.Enabled = active
+		face.BackgroundColor3 = if active then color:Lerp(Color3.new(1, 1, 1), 0.12) else color
 	end
 	return tile, setActive
 end
