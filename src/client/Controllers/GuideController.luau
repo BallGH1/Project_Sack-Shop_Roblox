@@ -23,7 +23,7 @@ local GuideController = {}
 
 local gui: ScreenGui
 local bar: Frame
-local iconLabel: TextLabel
+local iconBadge: Frame
 local title: TextLabel
 local sub: TextLabel
 local counter: TextLabel
@@ -75,7 +75,9 @@ local function createMarker()
 		TextXAlignment = CENTER,
 		Font = Theme.Fonts.Title,
 		TextSize = 18,
-		TextStrokeTransparency = 0.3,
+		TextColor3 = Theme.Colors.CreamTop,
+		TextStrokeColor3 = Theme.Colors.Edge,
+		TextStrokeTransparency = 0.1,
 		Text = "",
 	})
 	Theme.Text(marker, {
@@ -84,7 +86,7 @@ local function createMarker()
 		TextXAlignment = CENTER,
 		Font = Theme.Fonts.Title,
 		TextSize = 40,
-		TextColor3 = Theme.Colors.Accent,
+		TextColor3 = Theme.Dark.Accent,
 		TextStrokeTransparency = 0.2,
 		Text = "▼",
 	})
@@ -123,7 +125,7 @@ local function render()
 	if not view then
 		return
 	end
-	iconLabel.Text = view.Icon
+	Kit.SetBadge(iconBadge, view.Icon)
 	title.Text = view.Text
 	sub.Text = forInput(view.Sub)
 	skip.Visible = view.Tutorial == true
@@ -154,7 +156,7 @@ local function createBar()
 	bar = Kit.Panel(gui, UDim2.new(0.5, 0, 0, 6), UDim2.fromOffset(WIDTH, HEIGHT), Theme.Colors.Panel, 18)
 	bar.Name = "GoalBar"
 	bar.AnchorPoint = Vector2.new(0.5, 0)
-	bar.BackgroundTransparency = 0.08
+	bar.BackgroundTransparency = 0
 	bar.Visible = false
 	Theme.Stroke(bar, Theme.Colors.AccentDark, 2)
 	Theme.AutoScale(bar, function(v)
@@ -169,7 +171,8 @@ local function createBar()
 	toggle.Text = ""
 	toggle.Parent = bar
 	Theme.Corner(toggle, 21)
-	iconLabel = Theme.Text(toggle, { Size = UDim2.fromScale(1, 1), TextXAlignment = CENTER, TextSize = 24, Text = "" })
+	iconBadge = Kit.Badge(toggle, UDim2.new(), 42, "", Theme.Colors.PanelLighter)
+	iconBadge.Active = false
 
 	local body = Instance.new("Frame")
 	body.Size = UDim2.fromScale(1, 1)
@@ -177,7 +180,7 @@ local function createBar()
 	body.Parent = bar
 	title = Theme.Text(body, { Position = UDim2.fromOffset(62, 6), Size = UDim2.new(1, -78, 0, 26), Font = Theme.Fonts.Title, TextSize = 19, TextTruncate = Enum.TextTruncate.AtEnd, Text = "" })
 	sub = Theme.Text(body, { Position = UDim2.fromOffset(62, 30), Size = UDim2.new(1, -78, 0, 20), TextSize = 14, TextColor3 = Theme.Colors.Muted, TextTruncate = Enum.TextTruncate.AtEnd, Text = "" })
-	counter = Theme.Text(body, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 6), Size = UDim2.fromOffset(60, 26), TextXAlignment = Enum.TextXAlignment.Right, Font = Theme.Fonts.Title, TextSize = 17, TextColor3 = Theme.Colors.Accent, Text = "" })
+	counter = Theme.Text(body, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 6), Size = UDim2.fromOffset(60, 26), TextXAlignment = Enum.TextXAlignment.Right, Font = Theme.Fonts.Title, TextSize = 17, TextColor3 = Theme.Colors.AccentDark, Text = "" })
 	skip = Theme.Button(body, "ข้าม", "secondary", UDim2.fromOffset(62, 34))
 	skip.AnchorPoint = Vector2.new(1, 0.5)
 	skip.Position = UDim2.new(1, -12, 0.5, 0)
@@ -230,7 +233,7 @@ local function showNext()
 		return math.max(Theme.BaseScale(v), 0.66)
 	end)
 	Kit.Badge(card, UDim2.fromOffset(14, 14), 48, info.Icon, Theme.Colors.PanelLighter)
-	Theme.Text(card, { Position = UDim2.fromOffset(74, 10), Size = UDim2.new(1, -86, 0, 28), Font = Theme.Fonts.Title, TextSize = 18, TextColor3 = Theme.Colors.Accent, TextTruncate = Enum.TextTruncate.AtEnd, Text = info.Title })
+	Theme.Text(card, { Position = UDim2.fromOffset(74, 10), Size = UDim2.new(1, -86, 0, 28), Font = Theme.Fonts.Title, TextSize = 18, TextColor3 = Theme.Colors.AccentDark, TextTruncate = Enum.TextTruncate.AtEnd, Text = info.Title })
 	Theme.Text(card, { Position = UDim2.fromOffset(74, 38), Size = UDim2.new(1, -88, 0, 50), TextWrapped = true, TextYAlignment = Enum.TextYAlignment.Top, TextSize = 15, Text = forInput(info.Text) })
 	local ok = Theme.Button(card, "เข้าใจแล้ว", "primary", UDim2.fromOffset(110, 32))
 	ok.AnchorPoint = Vector2.new(1, 1)

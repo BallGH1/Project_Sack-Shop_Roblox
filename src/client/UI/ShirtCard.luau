@@ -57,7 +57,7 @@ local function label(parent: Instance, props: { [string]: any }): TextLabel
 	text.TextScaled = true
 	text.TextWrapped = true -- ต้องเปิด ไม่งั้น TextScaled ใต้ UIScale คำนวณตัวหนังสือเล็กผิดปกติ
 	text.Font = Theme.Fonts.Bold
-	text.TextColor3 = Theme.Dark.Text
+	text.TextColor3 = Theme.Colors.Text
 	for key, value in props do
 		if key == "PadX" or key == "PadY" then
 			continue
@@ -279,7 +279,7 @@ end
 function ShirtCard.Create(shirt): Frame
 	local rarity = Rarities.ByName[shirt.Rarity] or Rarities.List[1]
 	local tier = ShirtRules.GetTier(shirt.Condition)
-	local dark = rarity.Color:Lerp(Color3.new(0, 0, 0), 0.72)
+	local ink = Color3.fromRGB(40, 24, 14)
 
 	-- ตัวการ์ด
 	local card = Instance.new("Frame")
@@ -287,7 +287,7 @@ function ShirtCard.Create(shirt): Frame
 	card.Size = UDim2.fromOffset(ShirtCard.Size.X, ShirtCard.Size.Y)
 	card.BackgroundColor3 = Color3.new(1, 1, 1)
 	card.BorderSizePixel = 0
-	gradient(card, 90, { Color3.fromRGB(58, 49, 43), Color3.fromRGB(30, 25, 22) })
+	gradient(card, 90, { Theme.Colors.CreamTop, Theme.Colors.CreamBottom })
 	corner(card, UDim.new(0.065, 0))
 
 	local stroke = Instance.new("UIStroke")
@@ -314,7 +314,7 @@ function ShirtCard.Create(shirt): Frame
 	panel.BorderSizePixel = 0
 	panel.ZIndex = 2
 	panel.Parent = card
-	gradient(panel, 90, { rarity.Color:Lerp(Color3.new(0, 0, 0), 0.12), rarity.Color:Lerp(Color3.new(0, 0, 0), 0.5), dark })
+	gradient(panel, 90, { rarity.Color:Lerp(Color3.new(1, 1, 1), 0.22), rarity.Color:Lerp(ink, 0.12), rarity.Color:Lerp(ink, 0.5) })
 	corner(panel, UDim.new(0.08, 0))
 	local panelStroke = Instance.new("UIStroke")
 	panelStroke.Color = rarity.Color:Lerp(Color3.new(1, 1, 1), 0.35)
@@ -352,7 +352,7 @@ function ShirtCard.Create(shirt): Frame
 		Position = UDim2.fromScale(0.045, 0.05),
 		Size = UDim2.fromScale(0.56, 0.18),
 		BackgroundTransparency = 0,
-		BackgroundColor3 = rarity.Color:Lerp(Color3.new(0, 0, 0), 0.3),
+		BackgroundColor3 = rarity.Color:Lerp(ink, 0.42),
 		Text = rarity.Name,
 		Font = Theme.Fonts.Title,
 		TextColor3 = Color3.new(1, 1, 1),
@@ -378,7 +378,7 @@ function ShirtCard.Create(shirt): Frame
 			Size = UDim2.fromScale(0.5, 0.18),
 			BackgroundTransparency = 0,
 			BackgroundColor3 = ShirtRules.GoldColor,
-			Text = "⭐ ป้ายทอง",
+			Text = "★ ป้ายทอง",
 			Font = Theme.Fonts.Title,
 			TextColor3 = Color3.fromRGB(70, 42, 8),
 			ZIndex = 8,
@@ -399,7 +399,7 @@ function ShirtCard.Create(shirt): Frame
 			Size = UDim2.fromScale(0.2, 0.2),
 			SizeConstraint = Enum.SizeConstraint.RelativeXX,
 			BackgroundTransparency = 0,
-			BackgroundColor3 = category.Color:Lerp(Color3.new(0, 0, 0), 0.45),
+			BackgroundColor3 = category.Color:Lerp(Theme.Colors.CreamTop, 0.72),
 			Text = category.Icon,
 			ZIndex = 7,
 			PadY = 0.14,
@@ -438,7 +438,7 @@ function ShirtCard.Create(shirt): Frame
 		Size = UDim2.fromScale(0.9, 0.1),
 		Text = shirt.DisplayName,
 		Font = Theme.Fonts.Title,
-		TextColor3 = Color3.new(1, 1, 1),
+		TextColor3 = Theme.Colors.Text,
 		PadY = 0.06,
 	})
 
@@ -449,7 +449,7 @@ function ShirtCard.Create(shirt): Frame
 		Size = UDim2.fromScale(0.5, 0.068),
 		Text = "สภาพ",
 		Font = Theme.Fonts.Bold,
-		TextColor3 = Theme.Dark.Muted,
+		TextColor3 = Theme.Colors.Muted,
 		TextXAlignment = Enum.TextXAlignment.Left,
 		PadY = 0.04,
 	})
@@ -459,7 +459,7 @@ function ShirtCard.Create(shirt): Frame
 		Position = UDim2.fromScale(0.93, 0.722),
 		Size = UDim2.fromScale(0.4, 0.068),
 		Text = ("%d%%"):format(shirt.Condition),
-		TextColor3 = tier.Color,
+		TextColor3 = Theme.Ink(tier.Color),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Font = Theme.Fonts.Title,
 		PadY = 0.02,
@@ -468,7 +468,7 @@ function ShirtCard.Create(shirt): Frame
 	barBg.Name = "ConditionBar"
 	barBg.Position = UDim2.fromScale(0.07, 0.8)
 	barBg.Size = UDim2.fromScale(0.86, 0.026)
-	barBg.BackgroundColor3 = Color3.fromRGB(18, 15, 13)
+	barBg.BackgroundColor3 = Color3.fromRGB(217, 200, 176)
 	barBg.BorderSizePixel = 0
 	barBg.ZIndex = 3
 	barBg.Parent = card
@@ -481,7 +481,7 @@ function ShirtCard.Create(shirt): Frame
 	barFill.ZIndex = 4
 	barFill.Parent = barBg
 	corner(barFill, UDim.new(1, 0))
-	gradient(barFill, 0, { tier.Color:Lerp(Color3.new(0, 0, 0), 0.25), tier.Color:Lerp(Color3.new(1, 1, 1), 0.2) })
+	gradient(barFill, 0, { tier.Color:Lerp(ink, 0.3), tier.Color:Lerp(ink, 0.1) })
 
 	-- ราคา
 	local priceText
@@ -495,18 +495,18 @@ function ShirtCard.Create(shirt): Frame
 		Position = UDim2.fromScale(0.05, 0.86),
 		Size = UDim2.fromScale(0.9, 0.1),
 		BackgroundTransparency = 0,
-		BackgroundColor3 = Color3.fromRGB(20, 17, 15),
+		BackgroundColor3 = Color3.fromRGB(250, 232, 196),
 		Text = priceText,
 		Font = Theme.Fonts.Title,
-		TextColor3 = Theme.Dark.Money,
+		TextColor3 = Theme.Ink(Theme.Colors.Money),
 		PadY = 0.14,
 		PadX = 0.06,
 	})
 	corner(price, UDim.new(1, 0))
 	local priceStroke = Instance.new("UIStroke")
 	priceStroke.ApplyStrokeMode = Enum.ApplyStrokeMode.Border
-	priceStroke.Color = Theme.Dark.Money
-	priceStroke.Transparency = 0.75
+	priceStroke.Color = Theme.Colors.Accent
+	priceStroke.Transparency = 0.5
 	priceStroke.Thickness = 1
 	priceStroke.Parent = price
 

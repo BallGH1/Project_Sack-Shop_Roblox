@@ -24,6 +24,7 @@ local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
 local Rarities = require(Config:WaitForChild("Rarities"))
 local SackTypes = require(Config:WaitForChild("SackTypes"))
 local SackArt = require(Config:WaitForChild("SackArt"))
+local HudController = require(script.Parent:WaitForChild("HudController"))
 local SoundController = require(script.Parent:WaitForChild("SoundController"))
 local ShirtRules = require(ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config"):WaitForChild("ShirtRules"))
 local ShirtCard = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("ShirtCard"))
@@ -1212,6 +1213,7 @@ local function show(sackTypeId: string, shirts)
 	hint.TextTransparency = 1
 	overlay.BackgroundTransparency = 1
 	gui.Enabled = true
+	HudController:SetVisible(false, "sack") -- ซ่อนปุ่มซ้ายกับแถบเป้าหมาย ไม่ให้โผล่หลังหัวข้อ
 	tween(overlay, 0.3, { BackgroundTransparency = 0.25 })
 	tween(title, 0.4, { TextTransparency = 0 })
 	tween(sackRoot, 0.38, { Position = sackBase() }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
@@ -1223,8 +1225,8 @@ local function show(sackTypeId: string, shirts)
 	task.wait(0.35)
 
 	hint.Text = if UserInputService.TouchEnabled and not UserInputService.MouseEnabled
-		then "ใช้นิ้วปาดผ่านกระสอบเพื่อกรีด ✂️"
-		else "ลากเมาส์ผ่านกระสอบเพื่อกรีด ✂️"
+		then "ใช้นิ้วปาดผ่านกระสอบเพื่อกรีด"
+		else "ลากเมาส์ผ่านกระสอบเพื่อกรีด"
 	idleWobble = true
 
 	-- 2) กรีด
@@ -1286,6 +1288,7 @@ local function show(sackTypeId: string, shirts)
 	closeButton.Activated:Wait()
 
 	gui.Enabled = false
+	HudController:SetVisible(true, "sack")
 	phase = "idle"
 	busy = false
 end

@@ -445,8 +445,9 @@ function WashController:Start()
 	window = Theme.Window(gui, {
 		Name = "WashWindow",
 		Title = "เครื่องซักผ้า",
-		Icon = "🧼",
-		MaxSize = Vector2.new(840, 560),
+		Glyph = "Washer",
+		GlyphColor = Color3.fromRGB(38, 146, 140),
+		MaxSize = Vector2.new(884, 580),
 	})
 	window.Closed:Connect(function()
 		currentRef = nil

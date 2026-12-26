@@ -178,7 +178,7 @@ ACTIONS.Rush = function(admin, userId)
 	end
 	RushService:Give(player, "แอดมินแจก")
 	log(admin, "rush -> " .. player.Name)
-	return true, "แจกช่วงคนแห่ให้ " .. player.DisplayName .. " แล้ว (เริ่มตอนร้านเปิดอยู่)"
+	return true, "แจกช่วงคนแห่ให้ " .. player.DisplayName .. " แล้ว (เริ่มเมื่อร้านเปิดและจบทูทอเรียลแล้ว)"
 end
 
 ACTIONS.GoTo = function(admin, userId)

@@ -366,12 +366,12 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 		action("< เลือกตัวอื่น", "secondary", 150, 1, function()
 			showPickView()
 		end)
-		action("👀 วางโชว์", "secondary", 140, 2, function()
+		action("วางโชว์", "secondary", 140, 2, function()
 			if send("Display", shirt.Id, parsePrice(box.Text), true) then
 				window:Close()
 			end
 		end)
-		action("🏷️ วางขาย", "primary", 190, 3, function()
+		action("วางขาย", "primary", 190, 3, function()
 			local value = readPrice()
 			if value and send("Display", shirt.Id, value, false) then
 				window:Close()
@@ -386,14 +386,14 @@ local function showPriceView(shirt, price: number?, occupied: boolean, showOnly:
 		end
 	end)
 	if showOnly then
-		action("🏷️ วางขายราคานี้", "primary", 220, 3, function()
+		action("วางขายราคานี้", "primary", 220, 3, function()
 			local value = readPrice()
 			if value and send("SetPrice", value) then
 				window:Close()
 			end
 		end)
 	else
-		action("👀 เปลี่ยนเป็นโชว์", "secondary", 170, 2, function()
+		action("เปลี่ยนเป็นโชว์", "secondary", 170, 2, function()
 			if send("ShowOnly") then
 				window:Close()
 			end
@@ -494,8 +494,9 @@ function DisplayController:Start()
 	window = Theme.Window(gui, {
 		Name = "DisplayWindow",
 		Title = "วางเสื้อ",
-		Icon = "🏷️",
-		DesignSize = Vector2.new(800, 470),
+		Glyph = "Hanger",
+		GlyphColor = Color3.fromRGB(226, 132, 58),
+		DesignSize = Vector2.new(872, 486),
 	})
 	window.Closed:Connect(function()
 		currentSlot = nil

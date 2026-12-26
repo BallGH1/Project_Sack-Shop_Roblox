@@ -165,8 +165,17 @@ local function isTouch(): boolean
 end
 
 -- จอสัมผัส: เลื่อนแถบขึ้นชิดบน ไม่ให้ทับปุ่มเดินมุมซ้ายล่าง และซ่อนป้ายปุ่มลัด
+-- จอเล็กแล้วย่อปุ่มด้านซ้ายลง (แบบ 2 คอลัมน์สูงสุดราว 670)
+local columnScale: UIScale? = nil
+local function scaleForColumn(v: Vector2): number
+	return math.min(Theme.BaseScale(v), if isTouch() then 1 else math.max(v.Y / 690, 0.4))
+end
+
 local function layoutForInput()
 	local touch = isTouch()
+	if columnScale then
+		columnScale.Scale = scaleForColumn(Theme.GetViewport())
+	end
 	column.AnchorPoint = Vector2.new(0, if touch then 0 else 0.5)
 	column.Position = if touch then UDim2.new(0, 14, 0, 4) else UDim2.new(0, 14, 0.5, 0)
 	-- จอสัมผัสเตี้ย: เรียงปุ่ม 3 คอลัมน์ แถบจะได้ไม่ยาวลงไปทับปุ่มเดิน
@@ -311,9 +320,12 @@ function HudController:IsVisible(): boolean
 	return column ~= nil and column.Visible
 end
 
-function HudController:SetVisible(visible: boolean)
+local hiddenBy: { [string]: boolean } = {}
+
+function HudController:SetVisible(visible: boolean, reason: string?)
+	hiddenBy[reason or "decor"] = if visible then nil else true
 	if column then
-		column.Visible = visible
+		column.Visible = next(hiddenBy) == nil
 	end
 end
 
@@ -336,7 +348,7 @@ function HudController:Start()
 	column.AutomaticSize = Enum.AutomaticSize.Y
 	column.BackgroundTransparency = 1
 	column.Parent = gui
-	Theme.AutoScale(column) -- จอเล็กแล้วย่อปุ่มด้านซ้ายลง
+	columnScale = Theme.AutoScale(column, scaleForColumn)
 	local list = Instance.new("UIListLayout")
 	list.Padding = UDim.new(0, 10)
 	list.SortOrder = Enum.SortOrder.LayoutOrder

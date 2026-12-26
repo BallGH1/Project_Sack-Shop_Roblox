@@ -95,7 +95,7 @@ function HaggleController:Start()
 	frame.Visible = false
 	frame.Parent = gui
 	Theme.Corner(frame, 18)
-	Theme.Stroke(frame, Theme.Colors.AccentDark, 2)
+	Theme.Stroke(frame, Theme.Colors.Edge, 2)
 	scale = Instance.new("UIScale")
 	scale.Parent = frame
 	Theme.OnViewportChanged(function(v)

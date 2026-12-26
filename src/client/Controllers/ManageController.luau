@@ -100,7 +100,7 @@ local function buildStaff(page: Frame)
 			Position = UDim2.fromOffset(76, 37),
 			Size = UDim2.new(1, -90, 0, 24),
 			TextSize = 17,
-			TextColor3 = Theme.Colors.Accent,
+			TextColor3 = Theme.Colors.AccentDark,
 			Text = "",
 		})
 		local description = Theme.Text(card, {
@@ -136,7 +136,7 @@ local function buildStaff(page: Frame)
 				level.Text = "ส่วนแบ่ง " .. role.CutText
 				description.Text = role.Description
 				buy.Text = "จ้าง " .. Theme.FormatMoney(role.HirePrice)
-				Theme.SetButtonVariant(buy, if money >= role.HirePrice then "success" else "danger")
+				Theme.SetButtonVariant(buy, if money >= role.HirePrice then "success" else "secondary")
 				return
 			end
 			level.Text = string.rep("●", entry.Level) .. string.rep("○", StaffConfig.MaxLevel - entry.Level) .. (if entry.Off then "  พักอยู่" else "")
@@ -146,7 +146,7 @@ local function buildStaff(page: Frame)
 				text ..= "\nเลเวลหน้า " .. statLine(role, entry.Level + 1)
 				local price = StaffConfig.PriceOf(role, entry.Level + 1)
 				buy.Text = ("เลเวล %d  %s"):format(entry.Level + 1, Theme.FormatMoney(price))
-				Theme.SetButtonVariant(buy, if money >= price then "success" else "danger")
+				Theme.SetButtonVariant(buy, if money >= price then "success" else "secondary")
 			else
 				buy.Text = "เลเวลเต็มแล้ว"
 				Theme.SetButtonVariant(buy, "secondary")
@@ -233,7 +233,7 @@ local function buildAds(page: Frame)
 				Theme.SetButtonVariant(item.Button, if running.Id == id then "primary" else "secondary")
 			else
 				item.Button.Text = "ลง " .. Theme.FormatMoney(item.Ad.Price)
-				Theme.SetButtonVariant(item.Button, if money >= item.Ad.Price then "success" else "danger")
+				Theme.SetButtonVariant(item.Button, if money >= item.Ad.Price then "success" else "secondary")
 			end
 		end
 		doorText.Text = if state.Open then "ร้านเปิดอยู่" else "ร้านปิดอยู่ ไม่มีใครเข้ามาใหม่"
@@ -272,7 +272,7 @@ local function buildVehicles(page: Frame)
 			Position = UDim2.fromOffset(108, 44),
 			Size = UDim2.new(0.6, 0, 0, 24),
 			TextSize = 17,
-			TextColor3 = Theme.Colors.Accent,
+			TextColor3 = Theme.Colors.AccentDark,
 			Text = ("ขนได้ %d ใบ  เร็วกว่าเดิน %.1f เท่า"):format(vehicle.Capacity, vehicle.MaxSpeed / 16),
 		})
 		Theme.Text(card, {
@@ -308,7 +308,7 @@ local function buildVehicles(page: Frame)
 				Theme.SetButtonVariant(row.Button, "secondary")
 			else
 				row.Button.Text = "ซื้อ " .. Theme.FormatMoney(row.Vehicle.Price)
-				Theme.SetButtonVariant(row.Button, if money >= row.Vehicle.Price then "success" else "danger")
+				Theme.SetButtonVariant(row.Button, if money >= row.Vehicle.Price then "success" else "secondary")
 			end
 		end
 	end
@@ -363,7 +363,7 @@ local function fillLines(holder: Instance, lines: { { any } })
 			Size = UDim2.new(1, 0, 0, 28),
 			TextSize = 17,
 			TextTruncate = Enum.TextTruncate.AtEnd,
-			TextColor3 = line[3],
+			TextColor3 = Theme.Ink(line[3]),
 			Text = line[1] .. "  " .. line[2],
 		})
 	end
@@ -395,7 +395,7 @@ local function buildSummary(page: Frame)
 		values[box[1]] = Theme.Text(card, { Position = UDim2.fromOffset(0, 12), Size = UDim2.new(1, 0, 0, 34), TextXAlignment = CENTER, Font = Theme.Fonts.Title, TextSize = 24, Text = "0" })
 		Theme.Text(card, { Position = UDim2.fromOffset(0, 50), Size = UDim2.new(1, 0, 0, 22), TextXAlignment = CENTER, TextSize = 15, TextColor3 = Theme.Colors.Muted, Text = box[2] })
 	end
-	Theme.Text(page, { Size = UDim2.new(1, 0, 0, 22), TextSize = 16, TextColor3 = Theme.Colors.Accent, Text = "ตั้งแต่เข้าเกมรอบนี้" })
+	Theme.Text(page, { Size = UDim2.new(1, 0, 0, 22), TextSize = 16, TextColor3 = Theme.Colors.AccentDark, Text = "ตั้งแต่เข้าเกมรอบนี้" })
 	local panel = Kit.Panel(page, UDim2.fromOffset(0, 124), UDim2.new(1, 0, 0, 254))
 	local holder = lineHolder(panel, UDim2.fromOffset(16, 12), UDim2.new(1, -32, 1, -24))
 	local total = Theme.Text(page, { Position = UDim2.fromOffset(0, 388), Size = UDim2.new(1, 0, 0, 26), TextSize = 16, TextColor3 = Theme.Colors.Muted, Text = "" })
@@ -441,7 +441,7 @@ local function showAway(gui: ScreenGui, book: { [string]: number }, seconds: num
 		Position = UDim2.fromOffset(18, 10),
 		Size = UDim2.new(1, -36, 0, 24),
 		TextSize = 16,
-		TextColor3 = Theme.Colors.Accent,
+		TextColor3 = Theme.Colors.AccentDark,
 		Text = ("ตอนคุณไม่อยู่ %s นาที"):format(Kit.Clock(seconds)),
 	})
 	Theme.Text(card, {
@@ -479,7 +479,7 @@ local function createRushBanner(gui: ScreenGui)
 	banner.Name = "RushBanner"
 	banner.AnchorPoint = Vector2.new(0.5, 0)
 	banner.Visible = false
-	Theme.Stroke(banner, Color3.fromRGB(255, 220, 140), 2)
+	Theme.Stroke(banner, Theme.Colors.Edge, 2)
 	Theme.AutoScale(banner, function(v)
 		return math.max(Theme.BaseScale(v), 0.62)
 	end)
@@ -495,7 +495,7 @@ local function createRushBanner(gui: ScreenGui)
 					label.Text = "คนจะแห่เข้าร้านใน " .. Kit.Clock(startsAt - now)
 				else
 					banner.BackgroundColor3 = Color3.fromRGB(206, 72, 58)
-					label.Text = "🔥 ช่วงคนแห่ เหลือ " .. Kit.Clock(endsAt - now)
+					label.Text = "ช่วงคนแห่ เหลือ " .. Kit.Clock(endsAt - now)
 				end
 			end
 			task.wait(0.25)
@@ -525,7 +525,8 @@ function ManageController:Start()
 		Name = "ManageWindow",
 		Title = "จัดการร้าน",
 		Subtitle = "จ้างคนมาช่วย แล้วออกไปหาของได้สบายใจ",
-		Icon = "🧑‍💼",
+		Glyph = "Shop",
+		GlyphColor = Color3.fromRGB(192, 94, 72),
 		MaxSize = Vector2.new(860, 608),
 	})
 	local pages

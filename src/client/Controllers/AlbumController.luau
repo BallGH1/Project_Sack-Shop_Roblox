@@ -71,8 +71,8 @@ local function makeCard(template, have: { boolean }, parent: Instance, order: nu
 	end
 	if not owned then
 		-- เงาดำ: ยังไม่เคยได้
-		image.ImageColor3 = Color3.new(0, 0, 0)
-		image.ImageTransparency = 0.25
+		image.ImageColor3 = Color3.fromRGB(92, 70, 54)
+		image.ImageTransparency = 0.45
 	end
 	image.Parent = card
 	Theme.Text(card, {
@@ -148,11 +148,11 @@ local function render(collected: { [string]: boolean }, album: { [string]: { Fin
 			Size = UDim2.new(1, -250, 0, 20),
 			TextSize = 14,
 			TextTruncate = Enum.TextTruncate.AtEnd,
-			TextColor3 = if done then Theme.Colors.Success else Theme.Colors.Accent,
+			TextColor3 = if done then Theme.Colors.Success else Theme.Colors.AccentDark,
 			Text = if not prize
 				then ""
 				elseif done then ("ได้ %s แล้ว วางฟรีในโหมดตกแต่ง"):format(prize.DisplayName)
-				else ("🎁 ครบหมวดได้ %s"):format(prize.DisplayName),
+				else ("ครบหมวดได้ %s"):format(prize.DisplayName),
 		})
 		local bar = Instance.new("Frame")
 		bar.AnchorPoint = Vector2.new(1, 0.5)
@@ -235,7 +235,8 @@ function AlbumController:Start()
 	window = Theme.Window(gui, {
 		Name = "AlbumWindow",
 		Title = "อัลบั้มสะสมเสื้อ",
-		Icon = "📖",
+		Glyph = "Book",
+		GlyphColor = Color3.fromRGB(64, 118, 190),
 		Subtitle = "",
 	})
 	local bar = Instance.new("Frame")

@@ -93,7 +93,7 @@ local function orderCard(index: number, order)
 		Position = UDim2.fromOffset(14, 94),
 		Size = UDim2.new(1, -180, 0, 24),
 		TextSize = 16,
-		TextColor3 = color,
+		TextColor3 = Theme.Ink(color),
 		Text = ("%s ขึ้นไป  สภาพ %d%% ขึ้นไป"):format(order.Rarity, order.Condition),
 	})
 	Theme.Text(card, {
@@ -266,7 +266,7 @@ function render()
 	Theme.Text(activePage, {
 		Size = UDim2.new(1, 0, 0, 26),
 		TextSize = 17,
-		TextColor3 = Theme.Colors.Accent,
+		TextColor3 = Theme.Colors.AccentDark,
 		Text = ("กำลังไปส่ง %d/%d"):format(#state.Active, DeliveryConfig.MaxCarry),
 	})
 	for index, o in state.Active do
@@ -297,14 +297,15 @@ local function buildWindow(gui: ScreenGui)
 		Name = "DeliveryWindow",
 		Title = "งานส่งของ",
 		Subtitle = "คนทั้งเมืองสั่งเสื้อ จ่ายดีกว่าหน้าร้าน",
-		Icon = "📦",
+		Glyph = "Box",
+		GlyphColor = Color3.fromRGB(170, 116, 72),
 		MaxSize = Vector2.new(860, 560),
 	})
 	local left = Instance.new("Frame")
 	left.Size = UDim2.new(0.62, -8, 1, 0)
 	left.BackgroundTransparency = 1
 	left.Parent = window.Body
-	refreshText = Theme.Text(left, { Size = UDim2.new(1, 0, 0, 26), TextSize = 16, TextColor3 = Theme.Colors.Accent, Text = "" })
+	refreshText = Theme.Text(left, { Size = UDim2.new(1, 0, 0, 26), TextSize = 16, TextColor3 = Theme.Colors.AccentDark, Text = "" })
 	orderPage = Instance.new("Frame")
 	orderPage.Position = UDim2.fromOffset(0, 34)
 	orderPage.Size = UDim2.new(1, 0, 1, -34)

@@ -3,6 +3,7 @@
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 local TweenService = game:GetService("TweenService")
 
+local Glyph = require(script.Parent:WaitForChild("Glyph"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 
 local Kit = {}
@@ -23,15 +24,37 @@ function Kit.Panel(parent: Instance, position: UDim2, size: UDim2, color: Color3
 	return frame
 end
 
--- วงกลมสีมีอิโมจิ/รูปตรงกลาง
-function Kit.Badge(parent: Instance, position: UDim2, diameter: number, icon: string, color: Color3): Frame
-	local circle = Kit.Panel(parent, position, UDim2.fromOffset(diameter, diameter), color, diameter // 2)
+-- ใส่ไอคอนกลางวงกลม (อีโมจิที่มีลายเส้นจะวาดเป็นลายเส้นให้ ตัวอื่นโชว์อีโมจิ)
+function Kit.SetBadge(circle: Frame, icon: string)
+	if circle:GetAttribute("Icon") == icon then
+		return
+	end
+	circle:SetAttribute("Icon", icon)
+	for _, child in circle:GetChildren() do
+		if child:IsA("GuiObject") then
+			child:Destroy()
+		end
+	end
+	local diameter = circle.Size.X.Offset
+	local name = Glyph.FromEmoji(icon)
+	if name then
+		local _, saturation, value = circle.BackgroundColor3:ToHSV()
+		local onColor = saturation > 0.35 or value < 0.6
+		local glyph = Glyph.Draw(circle, name, math.round(diameter * 0.56), if onColor then Color3.new(1, 1, 1) else Theme.Colors.Muted)
+		glyph.Position = UDim2.fromScale(0.5, 0.5)
+		return
+	end
 	Theme.Text(circle, {
 		Size = UDim2.fromScale(1, 1),
 		TextXAlignment = Enum.TextXAlignment.Center,
 		TextSize = math.floor(diameter * 0.55),
 		Text = icon,
 	})
+end
+
+function Kit.Badge(parent: Instance, position: UDim2, diameter: number, icon: string, color: Color3): Frame
+	local circle = Kit.Panel(parent, position, UDim2.fromOffset(diameter, diameter), color, diameter // 2)
+	Kit.SetBadge(circle, icon)
 	return circle
 end
 

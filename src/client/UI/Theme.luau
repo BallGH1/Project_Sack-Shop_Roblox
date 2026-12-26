@@ -1,7 +1,9 @@
 -- Theme: สี ฟอนต์ และตัวช่วยสร้าง UI ให้ทุกหน้าต่างหน้าตาไปในทางเดียวกัน
--- โทนสี: ร้านเสื้อมือสองอบอุ่น (น้ำตาลเข้ม + ส้มทอง)
+-- โทนสี: ร้านเสื้อมือสองอบอุ่น (ครีม คราฟต์ น้ำตาลเอสเปรสโซ ส้มทอง) แบบเดียวกับโหมดแต่งร้าน
 
 local TweenService = game:GetService("TweenService")
+
+local Glyph = require(script.Parent:WaitForChild("Glyph"))
 
 local Theme = {}
 
@@ -9,7 +11,7 @@ local Theme = {}
 Theme.Colors = {
 	Backdrop = Color3.fromRGB(234, 222, 203), -- ช่องกรอก / ราง / ช่องว่าง
 	Panel = Color3.fromRGB(251, 245, 235), -- ตัวแผง
-	PanelLight = Color3.fromRGB(243, 232, 215), -- การ์ดบนแผง
+	PanelLight = Color3.fromRGB(242, 230, 211), -- การ์ดบนแผง
 	PanelLighter = Color3.fromRGB(226, 209, 186), -- คราฟต์
 	Stroke = Color3.fromRGB(194, 167, 138),
 	Accent = Color3.fromRGB(214, 134, 34),
@@ -130,9 +132,11 @@ function Theme.Stroke(parent: Instance, color: Color3?, thickness: number?, tran
 end
 
 function Theme.Padding(parent: Instance, all: number, horizontal: number?)
-	local p = Instance.new("UIPadding")
+	-- ปุ่มมี UIPadding ของตัวเองอยู่แล้ว (เว้นขอบล่างให้หน้าปุ่ม) ใช้ตัวเดิม ไม่ใส่ซ้อน (ซ้อนแล้วมีผลแค่ตัวเดียว)
+	local old = parent:FindFirstChildOfClass("UIPadding")
+	local p = old or Instance.new("UIPadding")
 	p.PaddingTop = UDim.new(0, all)
-	p.PaddingBottom = UDim.new(0, all)
+	p.PaddingBottom = if old then UDim.new(old.PaddingBottom.Scale, all) else UDim.new(0, all)
 	p.PaddingLeft = UDim.new(0, horizontal or all)
 	p.PaddingRight = UDim.new(0, horizontal or all)
 	p.Parent = parent
@@ -146,6 +150,21 @@ function Theme.Gradient(parent: Instance, top: Color3, bottom: Color3): UIGradie
 	g.Color = ColorSequence.new(top, bottom)
 	g.Parent = parent
 	return g
+end
+
+-- สีสด (ระดับความหายาก สภาพ หมวด) ทำให้เข้มพออ่านเป็นตัวหนังสือบนพื้นครีม โดยยังเป็นสีเดิม
+function Theme.Ink(color: Color3): Color3
+	local function channel(v: number): number
+		return if v <= 0.04 then v / 12.92 else ((v + 0.055) / 1.055) ^ 2.4
+	end
+	local dark = Color3.fromRGB(40, 24, 14)
+	for step = 0, 9 do
+		local c = color:Lerp(dark, step / 10)
+		if 0.2126 * channel(c.R) + 0.7152 * channel(c.G) + 0.0722 * channel(c.B) <= 0.17 then
+			return c
+		end
+	end
+	return dark
 end
 
 function Theme.Text(parent: Instance, props: { [string]: any }): TextLabel
@@ -199,8 +218,12 @@ end
 function Theme.AttachHover(button: GuiButton)
 	local scale = button:FindFirstChildOfClass("UIScale") or Instance.new("UIScale")
 	scale.Parent = button
+	-- ปุ่มกว้างขยายน้อยลง (ขยายไม่เกิน ~8 px) ไม่งั้นแท็บเต็มแถวจะล้นหน้าต่าง
+	local function hoverScale(): number
+		return 1 + math.min(0.04, 8 / math.max(button.AbsoluteSize.X / scale.Scale, 1))
+	end
 	button.MouseEnter:Connect(function()
-		TweenService:Create(scale, QUICK, { Scale = 1.04 }):Play()
+		TweenService:Create(scale, QUICK, { Scale = hoverScale() }):Play()
 	end)
 	button.MouseLeave:Connect(function()
 		TweenService:Create(scale, QUICK, { Scale = 1 }):Play()
@@ -209,7 +232,7 @@ function Theme.AttachHover(button: GuiButton)
 		TweenService:Create(scale, QUICK, { Scale = 0.95 }):Play()
 	end)
 	button.MouseButton1Up:Connect(function()
-		TweenService:Create(scale, QUICK, { Scale = 1.04 }):Play()
+		TweenService:Create(scale, QUICK, { Scale = hoverScale() }):Play()
 	end)
 end
 
@@ -261,6 +284,34 @@ function Theme.Button(parent: Instance?, text: string, variant: string?, size: U
 		b.Parent = parent
 	end
 	return b
+end
+
+-- ปุ่มที่ข้อความไม่เปลี่ยน: ไอคอนเส้น + ข้อความ อยู่กลางปุ่มด้วยกัน (หรือชิดซ้าย)
+function Theme.ButtonIcon(button: TextButton, glyph: string, text: string, size: number?, left: boolean?)
+	button.Text = ""
+	local iconSize = size or button.TextSize + 4
+	local row = Instance.new("Frame")
+	row.Name = "IconRow"
+	row.BackgroundTransparency = 1
+	row.Size = UDim2.fromScale(1, 1)
+	row.Parent = button
+	local layout = Instance.new("UIListLayout")
+	layout.FillDirection = Enum.FillDirection.Horizontal
+	layout.HorizontalAlignment = if left then Enum.HorizontalAlignment.Left else Enum.HorizontalAlignment.Center
+	layout.VerticalAlignment = Enum.VerticalAlignment.Center
+	layout.SortOrder = Enum.SortOrder.LayoutOrder
+	layout.Padding = UDim.new(0, math.floor(iconSize * 0.4))
+	layout.Parent = row
+	Glyph.Draw(row, glyph, iconSize, button.TextColor3).LayoutOrder = 1
+	Theme.Text(row, {
+		LayoutOrder = 2,
+		Size = UDim2.new(0, 0, 1, 0),
+		AutomaticSize = Enum.AutomaticSize.X,
+		Font = button.Font,
+		TextSize = button.TextSize,
+		TextColor3 = button.TextColor3,
+		Text = text,
+	})
 end
 
 -- เปลี่ยนสีปุ่ม (เช่น เปลี่ยนเป็นสีแดงตอนเงินไม่พอ)
@@ -369,7 +420,7 @@ function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 	cream.Color = ColorSequence.new({
 		ColorSequenceKeypoint.new(0, Theme.Colors.CreamTop),
 		ColorSequenceKeypoint.new(0.15, Theme.Colors.CreamTop),
-		ColorSequenceKeypoint.new(1, Theme.Colors.CreamBottom),
+		ColorSequenceKeypoint.new(1, Color3.fromRGB(249, 241, 228)), -- อ่อนกว่าการ์ด (PanelLight) การ์ดด้านล่างจะได้ไม่กลืนพื้น
 	})
 	cream.Parent = face
 
@@ -404,7 +455,14 @@ function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 		TextXAlignment = Enum.TextXAlignment.Center,
 	})
 	icon.Name = "Icon"
-	iconBox.Visible = (options.Icon or "") ~= ""
+	iconBox.Visible = options.Glyph ~= nil or (options.Icon or "") ~= ""
+	if options.Glyph then
+		-- ไอคอนเส้นบนกล่องสีเดียวกับปุ่มแถบซ้าย
+		icon.Text = ""
+		iconBox.BackgroundColor3 = options.GlyphColor or Theme.Colors.Accent
+		Theme.Stroke(iconBox, Theme.Colors.Edge, 2)
+		Glyph.Draw(iconBox, options.Glyph, 26, Color3.new(1, 1, 1)).Position = UDim2.fromScale(0.5, 0.5)
+	end
 	local textX = if iconBox.Visible then 66 else 20
 	local title = Theme.Text(header, {
 		Size = UDim2.new(1, -200, 0, 32),
@@ -425,8 +483,9 @@ function Theme.Window(screenGui: ScreenGui, options: { [string]: any }): Window
 	})
 	subtitle.Name = "Subtitle"
 
-	local close = Theme.Button(header, "X", "danger", UDim2.fromOffset(42, 42))
+	local close = Theme.Button(header, "", "danger", UDim2.fromOffset(42, 42))
 	close.Name = "Close"
+	Glyph.Draw(close, "Close", 18, Color3.new(1, 1, 1)).Position = UDim2.fromScale(0.5, 0.5)
 	close.AnchorPoint = Vector2.new(1, 0.5)
 	close.Position = UDim2.new(1, -12, 0.5, 0)
 	close.TextSize = 20

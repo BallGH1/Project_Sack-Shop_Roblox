@@ -22,6 +22,7 @@ local SoundService = game:GetService("SoundService")
 local ProximityPromptService = game:GetService("ProximityPromptService")
 local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
+local Kit = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Kit"))
 local Theme = require(script.Parent.Parent:WaitForChild("UI"):WaitForChild("Theme"))
 local NotificationController = require(script.Parent:WaitForChild("NotificationController"))
 local HudController = require(script.Parent:WaitForChild("HudController")) -- ใช้หลังเข้าร้าน (ตอนนั้น HUD Start แล้ว)
@@ -33,12 +34,12 @@ local MenuController = {}
 local player = Players.LocalPlayer
 local playerGui = player:WaitForChild("PlayerGui")
 local C = Theme.Colors
+local D = Theme.Dark -- ตัวหนังสือที่ลอยอยู่บนภาพฉากมืด
 
 local DESIGN = Vector2.new(1180, 680) -- ขนาดจอที่ออกแบบไว้ (เล็กลง = UI ใหญ่ขึ้นบนจอจริง)
 local SMOOTH = TweenInfo.new(0.35, Enum.EasingStyle.Quad, Enum.EasingDirection.Out)
-local GREEN = Color3.fromRGB(98, 204, 112)
 local HINT_OVERVIEW = "คลิกหมุดบนแผนที่ หรือเลขแปลงด้านล่าง เพื่อดูทำเลใกล้ ๆ"
-local RED = Color3.fromRGB(228, 88, 80)
+local RED = C.Danger
 
 type PlotEntry = {
 	Id: number,
@@ -123,11 +124,12 @@ local function fullViewport(): Vector2
 end
 
 -- UIScale ตามจอเต็ม (gui นี้ IgnoreGuiInset)
-local function autoScale(object: GuiObject)
+local function autoScale(object: GuiObject, height: number?)
 	local scale = Instance.new("UIScale")
 	scale.Parent = object
 	local function update()
-		scale.Scale = scaleFor(fullViewport())
+		local v = fullViewport()
+		scale.Scale = if height then math.min(scaleFor(v), v.Y * 0.95 / height) else scaleFor(v) -- height = ความสูงเต็มที่ต้องไม่ล้นจอ
 	end
 	update()
 	Theme.OnViewportChanged(update)
@@ -263,9 +265,13 @@ local function setWorldLabels(visible: boolean)
 		labelWatch:Disconnect()
 		labelWatch = nil
 	end
-	local map = workspace:FindFirstChild("Map")
-	if not visible and map then
-		labelWatch = map.DescendantAdded:Connect(hideLabel) -- ป้ายที่เพิ่งโหลดเข้ามาทีหลัง
+	if not visible then
+		-- ป้ายที่เพิ่งโหลดเข้ามาทีหลัง (streaming) อาจมาหลังตัวแมพเอง จึงฟังทั้ง workspace
+		labelWatch = workspace.DescendantAdded:Connect(function(d)
+			if d:IsA("BillboardGui") and (d:FindFirstAncestor("Map") or d:FindFirstAncestor("Factory")) then
+				hideLabel(d)
+			end
+		end)
 	end
 	-- ป้ายลอยชื่อสถานที่/แปลงในแมพ บังภาพตอนวนกล้อง ซ่อนไว้ก่อน (เฉพาะเครื่องเรา)
 	for _, root in { workspace:FindFirstChild("Map"), workspace:FindFirstChild("Factory") } do
@@ -553,7 +559,8 @@ local function buildHowTo()
 		Name = "HowToWindow",
 		Title = "วิธีเล่น",
 		Subtitle = "จากกระสอบเก่า สู่ร้านมือสองในฝัน",
-		Icon = "📖",
+		Glyph = "Book",
+		GlyphColor = Color3.fromRGB(64, 118, 190),
 		DesignSize = Vector2.new(1108, 560),
 	})
 	local grid = Instance.new("UIGridLayout")
@@ -582,20 +589,14 @@ local function buildHowTo()
 			TextXAlignment = Enum.TextXAlignment.Center,
 		})
 		Theme.Corner(num, 15)
-		Theme.Text(cell, {
-			AnchorPoint = Vector2.new(1, 0),
-			Position = UDim2.fromScale(1, 0),
-			Size = UDim2.fromOffset(56, 46),
-			TextSize = 40,
-			Text = step.Icon,
-			TextXAlignment = Enum.TextXAlignment.Right,
-		})
+		local badge = Kit.Badge(cell, UDim2.fromScale(1, 0), 46, step.Icon, C.PanelLighter)
+		badge.AnchorPoint = Vector2.new(1, 0)
 		Theme.Text(cell, {
 			Position = UDim2.fromOffset(0, 50),
 			Size = UDim2.new(1, 0, 0, 26),
 			Font = Theme.Fonts.Title,
 			TextSize = 21,
-			TextColor3 = C.Accent,
+			TextColor3 = C.AccentDark,
 			Text = step.Title,
 		})
 		Theme.Text(cell, {
@@ -698,7 +699,8 @@ local function buildSettings()
 		Name = "SettingsWindow",
 		Title = "ตั้งค่าเสียง",
 		Subtitle = "ปรับแล้วจำไว้ให้ เข้าเกมครั้งหน้าก็ใช้ค่าเดิม",
-		Icon = "🎵",
+		Glyph = "Note",
+		GlyphColor = Color3.fromRGB(122, 94, 190),
 		DesignSize = Vector2.new(620, 360),
 	})
 	local list = Instance.new("UIListLayout")
@@ -706,12 +708,12 @@ local function buildSettings()
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = settingsWindow.Body
 
-	local toggleSlot = settingRow(settingsWindow.Body, 1, "🎵 เพลงประกอบ", if MenuConfig.MusicId > 0 then "เปิด/ปิดเพลงทั้งในเมนูและในเกม" else "ยังไม่ได้ใส่เพลง")
+	local toggleSlot = settingRow(settingsWindow.Body, 1, "เพลงประกอบ", if MenuConfig.MusicId > 0 then "เปิด/ปิดเพลงทั้งในเมนูและในเกม" else "ยังไม่ได้ใส่เพลง")
 	local toggle, toggleHolder = menuButton(toggleSlot, "", "secondary", UDim2.fromOffset(130, 44))
 	toggleHolder.AnchorPoint = Vector2.new(1, 0.5)
 	toggleHolder.Position = UDim2.new(1, -4, 0.5, 0) -- เว้นขอบนิดให้ตอนขยายไม่ชนขอบแถว
 
-	local volumeSlot = settingRow(settingsWindow.Body, 2, "🔊 ความดังเพลง", "เลื่อนเพื่อปรับ")
+	local volumeSlot = settingRow(settingsWindow.Body, 2, "ความดังเพลง", "เลื่อนเพื่อปรับ")
 	local setSlider = makeSlider(volumeSlot, settings.MusicVolume, function(value)
 		settings.MusicVolume = value
 		if value > 0 and not settings.MusicOn then
@@ -722,7 +724,7 @@ local function buildSettings()
 		saveSettings()
 	end)
 
-	local sfxSlot = settingRow(settingsWindow.Body, 3, "🔔 เสียงในร้าน", "คิดเงิน เปิดกระสอบ ของหายาก")
+	local sfxSlot = settingRow(settingsWindow.Body, 3, "เสียงในร้าน", "คิดเงิน เปิดกระสอบ ของหายาก")
 	local sfx, sfxHolder = menuButton(sfxSlot, "", "secondary", UDim2.fromOffset(130, 44))
 	sfxHolder.AnchorPoint = Vector2.new(1, 0.5)
 	sfxHolder.Position = UDim2.new(1, -4, 0.5, 0)
@@ -757,7 +759,8 @@ local function buildCredits()
 		Name = "CreditsWindow",
 		Title = "เครดิต",
 		Subtitle = MenuConfig.GameTitle .. " " .. MenuConfig.GameTitle2,
-		Icon = "⭐",
+		Glyph = "Star",
+		GlyphColor = Color3.fromRGB(226, 150, 46),
 		DesignSize = Vector2.new(560, 420),
 	})
 	local scroll = Theme.Scroll(creditsWindow.Body)
@@ -778,7 +781,7 @@ local function buildCredits()
 			Size = UDim2.new(1, 0, 0, 22),
 			Font = Theme.Fonts.Bold,
 			TextSize = 15,
-			TextColor3 = C.Accent,
+			TextColor3 = C.AccentDark,
 			TextXAlignment = Enum.TextXAlignment.Center,
 			Text = entry.Role,
 		})
@@ -837,16 +840,17 @@ local function buildTitleScreen()
 		Position = UDim2.new(0.06, 0, 0.5, 0),
 		Size = UDim2.fromOffset(540, 640),
 	})
-	autoScale(column)
+	autoScale(column, 640)
 
 	local tag = Theme.Text(column, {
 		Size = UDim2.fromOffset(0, 34),
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 0.15,
-		BackgroundColor3 = C.AccentDark,
+		BackgroundColor3 = D.AccentDark,
+		TextColor3 = D.Text,
 		Font = Theme.Fonts.Bold,
 		TextSize = 19,
-		Text = "🧺  ร้านเสื้อมือสอง",
+		Text = "ร้านเสื้อมือสอง",
 	})
 	Theme.Corner(tag, 17)
 	Theme.Padding(tag, 0, 14)
@@ -856,7 +860,7 @@ local function buildTitleScreen()
 		Size = UDim2.new(1, 0, 0, 86),
 		Font = Theme.Fonts.Title,
 		TextSize = 78,
-		TextColor3 = C.Accent,
+		TextColor3 = D.Accent,
 		Text = MenuConfig.GameTitle,
 	})
 	textStroke(title1, Color3.fromRGB(58, 30, 6), 4)
@@ -869,6 +873,7 @@ local function buildTitleScreen()
 		Size = UDim2.new(1, 0, 0, 74),
 		Font = Theme.Fonts.Title,
 		TextSize = 66,
+		TextColor3 = D.Text,
 		Text = MenuConfig.GameTitle2,
 	})
 	textStroke(title2, Color3.fromRGB(58, 30, 6), 4)
@@ -879,7 +884,7 @@ local function buildTitleScreen()
 		Size = UDim2.new(1, 0, 0, 30),
 		Font = Theme.Fonts.Body,
 		TextSize = 23,
-		TextColor3 = C.Text,
+		TextColor3 = D.Text,
 		TextTransparency = 0.05,
 		Text = MenuConfig.Tagline,
 	})
@@ -901,27 +906,26 @@ local function buildTitleScreen()
 		Size = UDim2.fromOffset(400, 24),
 		Font = Theme.Fonts.Body,
 		TextSize = 18,
-		TextColor3 = C.Muted,
+		TextColor3 = D.Muted,
 		Text = "",
 	})
 
-	local function secondary(order: number, text: string, onClick: () -> ())
+	local function secondary(order: number, glyph: string, text: string, onClick: () -> ())
 		local b, holder = menuButton(buttons, text, "secondary", UDim2.fromOffset(340, 58))
 		holder.LayoutOrder = order
 		b.TextSize = 23
-		b.TextXAlignment = Enum.TextXAlignment.Left
 		Theme.Padding(b, 0, 22)
-		b.BackgroundTransparency = 0.12
+		Theme.ButtonIcon(b, glyph, text, 26, true)
 		b.Activated:Connect(onClick)
 		return b
 	end
-	secondary(3, "📖   วิธีเล่น", function()
+	secondary(3, "Book", "วิธีเล่น", function()
 		howToWindow:Toggle()
 	end)
-	secondary(4, "⚙   ตั้งค่า", function()
+	secondary(4, "Gear", "ตั้งค่า", function()
 		settingsWindow:Toggle()
 	end)
-	secondary(5, "⭐   เครดิต", function()
+	secondary(5, "Star", "เครดิต", function()
 		creditsWindow:Toggle()
 	end)
 
@@ -940,13 +944,14 @@ local function buildTitleScreen()
 		Position = UDim2.fromScale(1, 0),
 		Size = UDim2.fromOffset(6, 74),
 		BackgroundTransparency = 0,
-		BackgroundColor3 = C.Accent,
+		BackgroundColor3 = D.Accent,
 	})
 	Theme.Corner(bar, 3)
 	captionTitle = Theme.Text(captionFrame, {
 		Size = UDim2.new(1, -22, 0, 44),
 		Font = Theme.Fonts.Title,
 		TextSize = 38,
+		TextColor3 = D.Text,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Text = "",
 	})
@@ -956,6 +961,7 @@ local function buildTitleScreen()
 		Size = UDim2.new(1, -22, 0, 26),
 		Font = Theme.Fonts.Body,
 		TextSize = 21,
+		TextColor3 = D.Text,
 		TextXAlignment = Enum.TextXAlignment.Right,
 		Text = "",
 	})
@@ -982,12 +988,13 @@ local function buildTitleScreen()
 	end
 
 	Theme.Text(titleScreen, {
-		AnchorPoint = Vector2.new(0, 1),
-		Position = UDim2.new(0, 18, 1, -12),
+		AnchorPoint = Vector2.new(0.5, 1),
+		Position = UDim2.new(0.5, 0, 1, -10),
 		Size = UDim2.fromOffset(300, 20),
+		TextXAlignment = Enum.TextXAlignment.Center,
 		Font = Theme.Fonts.Body,
 		TextSize = 16,
-		TextColor3 = C.Muted,
+		TextColor3 = D.Muted,
 		TextTransparency = 0.3,
 		Text = "เวอร์ชัน " .. MenuConfig.Version,
 	})
@@ -1021,15 +1028,15 @@ local function refreshPlots()
 		end
 		if entry.PinStatus then
 			entry.PinStatus.Text = if ok then "ว่าง" else "มีร้านแล้ว" -- สั้น ๆ ให้หมุดเล็ก (ชื่อเจ้าของดูในการ์ด)
-			entry.PinStatus.TextColor3 = if ok then GREEN else Color3.fromRGB(255, 170, 160)
+			entry.PinStatus.TextColor3 = if ok then C.Success else C.Danger
 		end
 		if entry.PinDot then
-			entry.PinDot.BackgroundColor3 = if ok then C.Accent else Color3.fromRGB(120, 110, 100)
+			entry.PinDot.BackgroundColor3 = if ok then D.Accent else Color3.fromRGB(170, 158, 146)
 		end
 		if entry.Chip then
 			local active = entry.Id == focusIndex
-			entry.Chip.BackgroundColor3 = if active then C.Accent elseif ok then C.PanelLighter else Color3.fromRGB(60, 52, 46)
-			entry.Chip.TextColor3 = if active then Color3.fromRGB(46, 28, 8) elseif ok then C.Text else C.Muted
+			Theme.SetButtonVariant(entry.Chip, if active then "primary" else "secondary")
+			entry.Chip.TextTransparency = if ok or active then 0 else 0.5
 		end
 	end
 	headerCount.Text = ("แปลงว่าง %d / %d"):format(free, #plots)
@@ -1105,7 +1112,7 @@ local function setFocus(index: number?)
 					BackgroundColor3 = C.PanelLighter,
 					Font = Theme.Fonts.Body,
 					TextSize = 17,
-					Text = ("%s %s %s"):format(landmark.Icon, landmark.Label, formatMeters(distance.Magnitude)),
+					Text = ("%s %s"):format(landmark.Label, formatMeters(distance.Magnitude)),
 				})
 				Theme.Corner(chip, 14)
 				Theme.Padding(chip, 0, 10)
@@ -1157,7 +1164,7 @@ local function makePin(entry: PlotEntry)
 		Position = UDim2.new(0.5, 0, 0, 32),
 		Size = UDim2.fromOffset(60, 60),
 		BackgroundTransparency = 0,
-		BackgroundColor3 = C.Accent,
+		BackgroundColor3 = D.Accent,
 	})
 	Theme.Corner(dot, 30)
 	local ring = Theme.Stroke(dot, Color3.fromRGB(46, 28, 8), 3)
@@ -1238,7 +1245,7 @@ local function buildPickerScreen()
 		Size = UDim2.new(1, 0, 0, 52),
 		Font = Theme.Fonts.Title,
 		TextSize = 46,
-		TextColor3 = C.Accent,
+		TextColor3 = D.Accent,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Text = "เลือกทำเลเปิดร้าน",
 	})
@@ -1248,7 +1255,7 @@ local function buildPickerScreen()
 		Position = UDim2.new(0.5, 0, 0, 58),
 		Size = UDim2.fromOffset(0, 32),
 		AutomaticSize = Enum.AutomaticSize.X,
-		BackgroundTransparency = 0.2,
+		BackgroundTransparency = 0,
 		BackgroundColor3 = C.Panel,
 		TextSize = 20,
 		TextXAlignment = Enum.TextXAlignment.Center,
@@ -1261,8 +1268,9 @@ local function buildPickerScreen()
 	-- ใต้แถบปุ่มของ Roblox มุมซ้ายบน (gui นี้ IgnoreGuiInset จึงต้องเว้นเอง)
 	local backHolder = frame(pickerScreen, { Position = UDim2.fromOffset(16, Theme.TopInset + 10), Size = UDim2.fromOffset(190, 56) })
 	autoScale(backHolder)
-	local back = menuButton(backHolder, "<  กลับเมนู", "secondary", UDim2.fromOffset(180, 52))
+	local back = menuButton(backHolder, "", "secondary", UDim2.fromOffset(180, 52))
 	back.TextSize = 21
+	Theme.ButtonIcon(back, "Back", "กลับเมนู", 20)
 	back.Activated:Connect(function()
 		MenuController:ShowTitle()
 	end)
@@ -1281,6 +1289,7 @@ local function buildPickerScreen()
 		Size = UDim2.new(1, 0, 0, 26),
 		Font = Theme.Fonts.Body,
 		TextSize = 18,
+		TextColor3 = D.Text,
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Text = "",
 	})
@@ -1308,9 +1317,10 @@ local function buildPickerScreen()
 		end)
 		entry.Chip = chip
 	end
-	overviewButton, overviewHolder = menuButton(strip, "🗺  แผนที่รวม", "secondary", UDim2.fromOffset(180, 58))
+	overviewButton, overviewHolder = menuButton(strip, "", "secondary", UDim2.fromOffset(180, 58))
 	overviewHolder.LayoutOrder = 100
 	overviewButton.TextSize = 21
+	Theme.ButtonIcon(overviewButton, "Map", "แผนที่รวม", 24)
 	overviewButton.Activated:Connect(function()
 		setFocus(nil)
 	end)
@@ -1319,13 +1329,13 @@ local function buildPickerScreen()
 		AnchorPoint = Vector2.new(0.5, 1),
 		Position = UDim2.new(0.5, 0, 1, -106),
 		Size = UDim2.fromOffset(680, 284),
-		BackgroundTransparency = 0.05,
-		BackgroundColor3 = C.Panel,
+		BackgroundTransparency = 0,
+		BackgroundColor3 = Color3.new(1, 1, 1),
 		Visible = false,
 	})
 	Theme.Corner(card, 18)
-	Theme.Stroke(card, C.Stroke, 2)
-	Theme.Gradient(card, Color3.new(1, 1, 1), Color3.fromRGB(205, 200, 195))
+	Theme.Stroke(card, C.Edge, 2)
+	Theme.Gradient(card, C.CreamTop, C.CreamBottom)
 	Theme.Padding(card, 16, 22)
 
 	cardNumber = Theme.Text(card, {
@@ -1347,6 +1357,7 @@ local function buildPickerScreen()
 		AutomaticSize = Enum.AutomaticSize.X,
 		BackgroundTransparency = 0,
 		TextSize = 18,
+		TextColor3 = Color3.new(1, 1, 1),
 		Text = "",
 	})
 	Theme.Corner(cardStatus, 8)

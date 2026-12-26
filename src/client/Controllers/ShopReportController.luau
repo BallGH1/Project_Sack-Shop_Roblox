@@ -15,7 +15,7 @@ local HudController = require(script.Parent:WaitForChild("HudController"))
 local Remotes = ReplicatedStorage:WaitForChild("Remotes")
 local player = Players.LocalPlayer
 local SCORE = CustomerConfig.Score
-local GOLD = Color3.fromRGB(255, 200, 64)
+local GOLD = Color3.fromRGB(232, 158, 32)
 
 local ShopReportController = {}
 
@@ -108,7 +108,8 @@ local function createWindow(gui: ScreenGui)
 		Name = "ShopReport",
 		Title = "ร้านของฉัน",
 		Subtitle = "ยิ่งน่าเข้า คนเดินผ่านยิ่งเลี้ยวเข้ามา",
-		Icon = "🏪",
+		Glyph = "Star",
+		GlyphColor = Color3.fromRGB(226, 150, 46),
 		MaxSize = Vector2.new(800, 540),
 	})
 	local body = window.Body
@@ -161,7 +162,7 @@ local function createWindow(gui: ScreenGui)
 			Size = UDim2.fromOffset(120, 22),
 			TextXAlignment = Enum.TextXAlignment.Right,
 			TextSize = 17,
-			TextColor3 = bar.Color,
+			TextColor3 = Theme.Ink(bar.Color),
 			Text = "",
 		})
 		local track = panel(bars, UDim2.fromOffset(16, y + 26), UDim2.new(1, -32, 0, 14), Theme.Colors.Backdrop)
@@ -235,7 +236,7 @@ local function createWindow(gui: ScreenGui)
 		Position = UDim2.fromOffset(16, 8),
 		Size = UDim2.new(1, -32, 0, 24),
 		TextSize = 16,
-		TextColor3 = Theme.Colors.Accent,
+		TextColor3 = Theme.Colors.AccentDark,
 		Text = "ลูกค้าหายไปเพราะ (10 นาทีล่าสุด)",
 	})
 	ui.Reasons = {}
@@ -324,7 +325,7 @@ local function updateTrend()
 	ui.PillTrend.Text = ("%s %s %s"):format(category.Icon, category.Name, clock(left))
 	ui.TrendName.Text = ("%s เทรนด์: %s"):format(category.Icon, category.Name)
 	ui.TrendTime.Text = clock(left)
-	ui.TrendPanel.BackgroundColor3 = category.Color:Lerp(Color3.new(0, 0, 0), 0.5)
+	ui.TrendPanel.BackgroundColor3 = category.Color:Lerp(Theme.Colors.CreamTop, 0.62)
 end
 
 ---------------------------------------------------------------------

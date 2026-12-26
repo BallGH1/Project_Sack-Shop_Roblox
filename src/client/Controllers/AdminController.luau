@@ -4,10 +4,14 @@
 -- ทุกคำสั่งไปที่ Remotes.AdminAction และ server ตรวจสิทธิ์เองอีกรอบ
 
 local Players = game:GetService("Players")
+local ReplicatedStorage = game:GetService("ReplicatedStorage")
 
 local UI = script.Parent.Parent:WaitForChild("UI")
 local Theme = require(UI:WaitForChild("Theme"))
 local Kit = require(UI:WaitForChild("Kit"))
+local Config = ReplicatedStorage:WaitForChild("Shared"):WaitForChild("Config")
+local GuideConfig = require(Config:WaitForChild("GuideConfig"))
+local SackTypes = require(Config:WaitForChild("SackTypes"))
 local HudController = require(script.Parent:WaitForChild("HudController"))
 local NotificationController = require(script.Parent:WaitForChild("NotificationController"))
 
@@ -39,7 +43,7 @@ end
 
 local function clear(frame: Instance)
 	for _, child in frame:GetChildren() do
-		if not child:IsA("UIListLayout") and not child:IsA("UIPadding") then
+		if child:IsA("GuiObject") then
 			child:Destroy()
 		end
 	end
@@ -107,38 +111,26 @@ end
 local overviewScroll: ScrollingFrame
 local overviewToken = 0
 
-local function stageName(info, stage: string): string
+-- ขั้นที่ผู้เล่นอยู่ ("Tut:<Id>" / "Goal:<ลำดับ>") → ข้อความ + ลำดับไว้เรียง
+local function stageInfo(stage: string): (string, number)
 	local kind, rest = stage:match("^(%a+):(.+)$")
 	if kind == "Tut" then
-		for _, step in info.Steps do
+		for index, step in GuideConfig.Steps do
 			if step.Id == rest then
-				return "ทูทอเรียล: " .. step.Text
+				return ("สอนเล่น %d: %s"):format(index, step.Text), index
 			end
 		end
-		return "ทูทอเรียล"
+		return "สอนเล่น: ครบแล้ว ยังไม่กดปิด", 50
 	elseif kind == "Goal" then
-		if rest == "All" then
-			return "ทำเป้าหมายครบทุกข้อแล้ว"
-		end
 		local index = tonumber(rest)
-		return ("เป้าหมาย %s: %s"):format(rest, index and info.Goals[index] or "")
-	end
-	return stage
-end
-
-local function stageOrder(info, stage: string): number
-	local kind, rest = stage:match("^(%a+):(.+)$")
-	if kind == "Tut" then
-		for index, step in info.Steps do
-			if step.Id == rest then
-				return index
-			end
+		local goal = index and GuideConfig.Goals[index]
+		if not goal then
+			return "ทำเป้าหมายครบทุกข้อ", 999
 		end
-		return 50
-	elseif kind == "Goal" then
-		return 100 + (tonumber(rest) or 99)
+		local sack = goal.Id == "Sack" and SackTypes.Get(goal.Arg)
+		return ("เป้าหมาย %d: %s"):format(index, if sack then goal.Text:format(sack.DisplayName) else goal.Text), 100 + index
 	end
-	return 999
+	return stage, 1000
 end
 
 local function drawOverview(info)
@@ -291,7 +283,7 @@ local function drawOverview(info)
 		end
 	end
 	table.sort(quits, function(a, b)
-		return stageOrder(info, a.Stage) < stageOrder(info, b.Stage)
+		return select(2, stageInfo(a.Stage)) < select(2, stageInfo(b.Stage))
 	end)
 	local quitCard = card(overviewScroll, nextOrder(), 56 + math.max(#quits, 1) * 30)
 	heading(quitCard, "ออกเกมตอนอยู่ขั้นไหน", "ทุกครั้งที่ออก นับขั้นที่ทำอยู่ตอนนั้น · ยาวสุดคือจุดที่คนติดหรือเบื่อ")
@@ -300,7 +292,7 @@ local function drawOverview(info)
 		maxQuit = math.max(maxQuit, q.Count)
 	end
 	for index, q in quits do
-		barRow(quitCard, 50 + (index - 1) * 30, stageName(info, q.Stage), q.Count, maxQuit, ("%s · %s"):format(fmt(q.Count), pct(q.Count, totalQuits)))
+		barRow(quitCard, 50 + (index - 1) * 30, (stageInfo(q.Stage)), q.Count, maxQuit, ("%s · %s"):format(fmt(q.Count), pct(q.Count, totalQuits)))
 	end
 	if #quits == 0 then
 		Theme.Text(quitCard, { Position = UDim2.fromOffset(0, 50), Size = UDim2.new(1, 0, 0, 22), TextSize = 14, TextColor3 = C.Muted, Text = "ยังไม่มีใครออกเกมในช่วงนี้" })
@@ -410,6 +402,7 @@ local function buildOverview(page: Frame)
 	list.Padding = UDim.new(0, 10)
 	list.SortOrder = Enum.SortOrder.LayoutOrder
 	list.Parent = overviewScroll
+	Theme.Padding(overviewScroll, 3, 3)
 end
 
 ---------------------------------------------------------------------
@@ -424,6 +417,7 @@ local function buildPlayers(page: Frame)
 	listLayout.Padding = UDim.new(0, 6)
 	listLayout.SortOrder = Enum.SortOrder.LayoutOrder
 	listLayout.Parent = listFrame
+	Theme.Padding(listFrame, 3, 3)
 
 	local detail = Kit.Panel(page, UDim2.fromOffset(276, 0), UDim2.new(1, -276, 1, 0), C.PanelLight, 14)
 	Theme.Stroke(detail, C.Stroke, 1.5)
@@ -477,7 +471,7 @@ local function buildPlayers(page: Frame)
 			Size = UDim2.new(1, 0, 0, 20),
 			TextSize = 14,
 			TextColor3 = C.Muted,
-			Text = "อยู่ขั้น: " .. tostring(info.Stage),
+			Text = "ตอนนี้อยู่ขั้น  " .. stageInfo(tostring(info.Stage)),
 		})
 
 		-- เงิน
@@ -556,8 +550,8 @@ local function buildPlayers(page: Frame)
 		sackLayout.Padding = UDim.new(0, 6)
 		sackLayout.SortOrder = Enum.SortOrder.LayoutOrder
 		sackLayout.Parent = sackRow
-		for index, sack in AdminController.Sacks or {} do
-			local button = Theme.Button(sackRow, sack.Name, "secondary", UDim2.new(1 / #AdminController.Sacks, -6, 1, 0))
+		for index, sack in SackTypes.List do
+			local button = Theme.Button(sackRow, sack.DisplayName, "secondary", UDim2.new(1 / #SackTypes.List, -6, 1, 0))
 			button.LayoutOrder = index
 			button.TextSize = 13
 			button.TextWrapped = true
@@ -612,8 +606,9 @@ local function buildPlayers(page: Frame)
 				Size = UDim2.new(1, -24, 0, 18),
 				TextSize = 13,
 				Font = Theme.Fonts.Body,
+				TextTruncate = Enum.TextTruncate.AtEnd,
 				TextColor3 = C.Muted,
-				Text = if info.Loading then "กำลังโหลด" else ("฿%s · %s"):format(fmt(info.Money), tostring(info.Stage)),
+				Text = if info.Loading then "กำลังโหลด" else ("฿%s · %s"):format(fmt(info.Money), (stageInfo(tostring(info.Stage)))),
 			})
 			button.Activated:Connect(function()
 				selectedUserId = info.UserId
@@ -642,10 +637,11 @@ local function build()
 		Name = "AdminWindow",
 		Title = "หลังบ้าน",
 		Subtitle = "เห็นแค่แอดมิน · ปรับเงิน ให้ของ ดูว่าคนเล่นติดตรงไหน",
-		Icon = "📊",
+		Glyph = "Chart",
+		GlyphColor = Color3.fromRGB(70, 84, 104),
 		DesignSize = Vector2.new(1040, 640),
 	})
-	local select, pages = Kit.Tabs(window.Body, {
+	local selectTab, pages = Kit.Tabs(window.Body, {
 		{ Id = "Overview", Name = "ภาพรวมทั้งเกม" },
 		{ Id = "Players", Name = "ผู้เล่นในเซิร์ฟนี้" },
 	}, function(id)
@@ -663,14 +659,7 @@ local function build()
 	end)
 	window.Opened:Connect(function()
 		setActive(true)
-		-- โหลดรายชื่อกระสอบไว้ใช้ในแท็บผู้เล่น
-		task.spawn(function()
-			local ok, info = Kit.Invoke("AdminAction", "Overview", 1)
-			if ok and type(info) == "table" then
-				AdminController.Sacks = info.Sacks
-			end
-		end)
-		select(if playersPage.Visible then "Players" else "Overview")
+		selectTab(if playersPage.Visible then "Players" else "Overview")
 	end)
 	window.Closed:Connect(function()
 		setActive(false)

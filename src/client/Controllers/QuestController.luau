@@ -51,7 +51,7 @@ local function renderDaily()
 		if info then
 			local done = entry.Have >= entry.Goal
 			left += if done then 0 else 1
-			row.Icon.Text = if done then "✅" else info.Icon
+			Kit.SetBadge(row.Icon, if done then "✅" else info.Icon)
 			row.Title.Text = info.Text:format(comma(entry.Goal))
 			row.Count.Text = ("%s / %s"):format(comma(math.floor(entry.Have)), comma(entry.Goal))
 			row.Count.TextColor3 = if done then Theme.Colors.Success else Theme.Colors.Text
@@ -86,10 +86,10 @@ local function buildDaily(page: Frame)
 		local title = Theme.Text(panel, { Position = UDim2.fromOffset(82, 12), Size = UDim2.new(1, -240, 0, 28), Font = Theme.Fonts.Title, TextSize = 20, TextTruncate = Enum.TextTruncate.AtEnd, Text = "" })
 		local count = Theme.Text(panel, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 12), Size = UDim2.fromOffset(150, 28), TextXAlignment = RIGHT, TextSize = 18, Text = "" })
 		local bar = Kit.Bar(panel, UDim2.fromOffset(82, 50), UDim2.new(1, -98, 0, 14), Theme.Colors.Accent)
-		taskRows[index] = { Panel = panel, Icon = circle:FindFirstChildOfClass("TextLabel"), Title = title, Count = count, Bar = bar }
+		taskRows[index] = { Panel = panel, Icon = circle, Title = title, Count = count, Bar = bar }
 	end
 	local foot = Kit.Panel(page, UDim2.fromOffset(0, 268), UDim2.new(1, 0, 1, -268))
-	streakText = Theme.Text(foot, { Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -200, 0, 28), Font = Theme.Fonts.Title, TextSize = 18, TextColor3 = Theme.Colors.Accent, Text = "" })
+	streakText = Theme.Text(foot, { Position = UDim2.fromOffset(16, 10), Size = UDim2.new(1, -200, 0, 28), Font = Theme.Fonts.Title, TextSize = 18, TextColor3 = Theme.Colors.AccentDark, Text = "" })
 	resetText = Theme.Text(foot, { AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -16, 0, 10), Size = UDim2.fromOffset(180, 28), TextXAlignment = RIGHT, TextSize = 15, TextColor3 = Theme.Colors.Muted, Text = "" })
 	for day = 1, DailyConfig.StreakCycle do
 		local dot = Kit.Panel(foot, UDim2.new((day - 0.5) / DailyConfig.StreakCycle, -20, 0, 48), UDim2.fromOffset(40, 40), Theme.Colors.Backdrop, 20)
@@ -105,7 +105,7 @@ local function buildDaily(page: Frame)
 					TextXAlignment = CENTER,
 					TextSize = 14,
 					TextColor3 = Theme.Colors.Money,
-					Text = "🎁 " .. (if sack then sack.DisplayName else "กระสอบ"),
+					Text = (if sack then sack.DisplayName else "กระสอบ"),
 				})
 			end
 		end
@@ -117,7 +117,7 @@ end
 ---------------------------------------------------------------------
 
 local function listIn(page: Frame, x: number, width: number, title: string): ScrollingFrame
-	Theme.Text(page, { Position = UDim2.new(x, 0, 0, 0), Size = UDim2.new(width, -8, 0, 28), Font = Theme.Fonts.Title, TextSize = 18, TextColor3 = Theme.Colors.Accent, Text = title })
+	Theme.Text(page, { Position = UDim2.new(x, 0, 0, 0), Size = UDim2.new(width, -8, 0, 28), Font = Theme.Fonts.Title, TextSize = 18, TextColor3 = Theme.Colors.AccentDark, Text = title })
 	local holder = Instance.new("Frame")
 	holder.Position = UDim2.new(x, 0, 0, 32)
 	holder.Size = UDim2.new(width, -8, 1, -32)
@@ -220,7 +220,8 @@ function QuestController:Start()
 		Name = "QuestWindow",
 		Title = "ภารกิจ",
 		Subtitle = "ของวันนี้ กับอันดับร้านทั้งเมือง",
-		Icon = "🏆",
+		Glyph = "Trophy",
+		GlyphColor = Color3.fromRGB(200, 76, 104),
 		MaxSize = Vector2.new(840, 560),
 	})
 	local pages

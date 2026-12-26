@@ -23,6 +23,7 @@ local Rarities = require(Config:WaitForChild("Rarities"))
 local ShirtRules = require(Config:WaitForChild("ShirtRules"))
 local ShirtCategories = require(Config:WaitForChild("ShirtCategories"))
 local ShirtTemplates = require(Config:WaitForChild("ShirtTemplates"))
+local Glyph = require(script.Parent:WaitForChild("Glyph"))
 local Theme = require(script.Parent:WaitForChild("Theme"))
 local ShirtCard = require(script.Parent:WaitForChild("ShirtCard"))
 local ShirtViewport = require(script.Parent:WaitForChild("ShirtViewport"))
@@ -74,7 +75,7 @@ function ShirtDetail.new(parent: Instance)
 	frame.Parent = parent
 	corner(frame, 16)
 	Theme.Stroke(frame, Theme.Colors.Stroke, 2)
-	Theme.Gradient(frame, Color3.fromRGB(255, 255, 255), Color3.fromRGB(205, 200, 195))
+	Theme.Gradient(frame, Color3.new(1, 1, 1), Color3.fromRGB(250, 244, 234))
 	self.Frame = frame
 	local scale = Instance.new("UIScale")
 	scale.Parent = frame
@@ -95,7 +96,8 @@ function ShirtDetail.new(parent: Instance)
 	self.Badge = badge
 	self.BadgeStroke = Theme.Stroke(badge, Color3.new(1, 1, 1), 1, 0.5)
 
-	local close = Theme.Button(frame, "X", "danger", UDim2.fromOffset(34, 34))
+	local close = Theme.Button(frame, "", "danger", UDim2.fromOffset(34, 34))
+	Glyph.Draw(close, "Close", 15, Color3.new(1, 1, 1)).Position = UDim2.fromScale(0.5, 0.5)
 	close.AnchorPoint = Vector2.new(1, 0)
 	close.Position = UDim2.new(1, -12, 0, 10)
 	close.TextSize = 18
@@ -238,7 +240,7 @@ function ShirtDetail:_fillInfo(shirt)
 		Size = UDim2.new(0.5, -12, 0, 24),
 		Font = Theme.Fonts.Title,
 		TextSize = 22,
-		TextColor3 = tier.Color,
+		TextColor3 = Theme.Ink(tier.Color),
 		Text = ("%d%%"):format(shirt.Condition),
 	})
 	text(cond, {
@@ -247,13 +249,13 @@ function ShirtDetail:_fillInfo(shirt)
 		Size = UDim2.new(0.6, 0, 0, 20),
 		TextXAlignment = Enum.TextXAlignment.Right,
 		TextSize = 15,
-		TextColor3 = tier.Color,
+		TextColor3 = Theme.Ink(tier.Color),
 		Text = tier.Label,
 	})
 	local bar = Instance.new("Frame")
 	bar.Position = UDim2.fromOffset(12, 52)
 	bar.Size = UDim2.new(1, -24, 0, 7)
-	bar.BackgroundColor3 = Color3.fromRGB(18, 15, 13)
+	bar.BackgroundColor3 = Color3.fromRGB(217, 200, 176)
 	bar.BorderSizePixel = 0
 	bar.Parent = cond
 	corner(bar, 4)
@@ -274,7 +276,7 @@ function ShirtDetail:_fillInfo(shirt)
 			Size = UDim2.new(1, -24, 0, 36),
 			TextSize = 16,
 			TextColor3 = Theme.Colors.Success,
-			Text = "✨ ไม่มีตำหนิ สภาพพร้อมขาย",
+			Text = "ไม่มีตำหนิ สภาพพร้อมขาย",
 		})
 	end
 	for i, defectId in defects do
@@ -303,7 +305,7 @@ function ShirtDetail:_fillInfo(shirt)
 			Position = UDim2.fromOffset(40, 2),
 			Size = UDim2.new(1, -48, 0, 18),
 			TextSize = 15,
-			TextColor3 = style.Color:Lerp(Color3.new(1, 1, 1), 0.35),
+			TextColor3 = Theme.Ink(style.Color),
 			Text = name,
 		})
 		text(row, {
@@ -347,8 +349,8 @@ function ShirtDetail:_fillInfo(shirt)
 			Position = UDim2.fromOffset(12, 24),
 			Size = UDim2.new(1, -24, 0, 22),
 			TextSize = 16,
-			TextColor3 = Color3.fromRGB(240, 150, 70),
-			Text = "🏷️ วางขายอยู่บนราวในร้าน",
+			TextColor3 = Theme.Ink(Theme.Colors.Accent),
+			Text = "วางขายอยู่บนราวในร้าน",
 		})
 	end
 end
@@ -365,8 +367,8 @@ function ShirtDetail:Show(shirt)
 	local category = template and ShirtCategories.Get(template.Category)
 	self.Category.Text = if category then ("%s หมวด%s"):format(category.Icon, category.Name) else ""
 	self.StageGradient.Color = ColorSequence.new(
-		rarity.Color:Lerp(Color3.new(0, 0, 0), 0.25),
-		rarity.Color:Lerp(Color3.new(0, 0, 0), 0.8)
+		rarity.Color:Lerp(Color3.new(1, 1, 1), 0.15),
+		rarity.Color:Lerp(Color3.fromRGB(40, 24, 14), 0.6)
 	)
 	self.StageStroke.Color = rarity.Color
 

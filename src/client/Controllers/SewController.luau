@@ -173,7 +173,7 @@ local function showResult(shirt, defectId: string, quality: number, result)
 		TextXAlignment = Enum.TextXAlignment.Center,
 		Font = Theme.Fonts.Title,
 		TextSize = 34,
-		TextColor3 = Theme.Colors.Accent,
+		TextColor3 = Theme.Colors.AccentDark,
 		Text = ("%s  ฝีมือการเย็บ %d%%"):format(stars, math.round(quality * 100)),
 	})
 
@@ -452,7 +452,7 @@ local function runMinigame(shirt, defectId: string, info)
 	local qualityBar = Instance.new("Frame")
 	qualityBar.Position = UDim2.fromOffset(0, 222)
 	qualityBar.Size = UDim2.new(1, 0, 0, 14)
-	qualityBar.BackgroundColor3 = Color3.fromRGB(45, 38, 34)
+	qualityBar.BackgroundColor3 = Theme.Colors.Backdrop
 	qualityBar.Parent = panel
 	Theme.Corner(qualityBar, 7)
 	local qualityFill = Instance.new("Frame")
@@ -565,7 +565,7 @@ local function runMinigame(shirt, defectId: string, info)
 		line(fabric, point + Vector2.new(-half, half), point + Vector2.new(half, -half), 5, color, 5)
 		markers[done].Visible = false
 		feedback.Text = text
-		feedback.TextColor3 = color
+		feedback.TextColor3 = Theme.Ink(color)
 		feedback.TextTransparency = 0
 		TweenService:Create(feedback, TweenInfo.new(0.6), { TextTransparency = 0.6 }):Play()
 		if done >= stitches then
@@ -723,7 +723,7 @@ showMenu = function(stationName: string)
 			TextSize = 14,
 			Font = Theme.Fonts.Bold,
 			Text = ("%s · %s\nค่าซ่อม %s"):format(ShirtRules.Defects[job.Defect].Name, job.Quote.LevelName, ShirtCard.FormatMoney(job.Quote.Price)),
-			TextColor3 = if job.Quote.Level == 3 then Theme.Colors.Danger elseif job.Quote.Level == 2 then Theme.Colors.Accent else Theme.Colors.Text,
+			TextColor3 = if job.Quote.Level == 3 then Theme.Colors.Danger elseif job.Quote.Level == 2 then Theme.Colors.AccentDark else Theme.Colors.Text,
 		})
 		Theme.Corner(tag, 8)
 		local click = Instance.new("TextButton")
@@ -755,8 +755,9 @@ function SewController:Start()
 	window = Theme.Window(gui, {
 		Name = "SewWindow",
 		Title = "ร้านเย็บผ้า",
-		Icon = "✂️",
-		MaxSize = Vector2.new(840, 560),
+		Glyph = "Scissors",
+		GlyphColor = Color3.fromRGB(200, 76, 104),
+		MaxSize = Vector2.new(884, 580),
 	})
 	window.Closed:Connect(function()
 		if minigameActive then

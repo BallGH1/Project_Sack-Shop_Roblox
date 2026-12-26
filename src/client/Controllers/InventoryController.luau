@@ -59,7 +59,7 @@ local function renderGrid()
 
 	emptyLabel.Visible = #shirts == 0
 	emptyLabel.Text = if #lastResult.Shirts == 0
-		then "📦\nยังไม่มีเสื้อ ไปซื้อกระสอบที่โรงงานกลางเมืองสิ!"
+		then "ยังไม่มีเสื้อ\nไปซื้อกระสอบที่โกดังก่อน"
 		else "ไม่มีเสื้อระดับนี้"
 	table.clear(selectionStrokes)
 	for index, shirt in shirts do
@@ -67,7 +67,7 @@ local function renderGrid()
 		card.LayoutOrder = index
 		card.Parent = grid
 
-		-- กรอบขาวของการ์ดที่เลือกอยู่
+		-- กรอบเข้มของการ์ดที่เลือกอยู่
 		local ring = Instance.new("Frame")
 		ring.Name = "Selection"
 		ring.Size = UDim2.fromScale(1, 1)
@@ -78,8 +78,8 @@ local function renderGrid()
 		ringCorner.CornerRadius = UDim.new(0.065, 0)
 		ringCorner.Parent = ring
 		local ringStroke = Instance.new("UIStroke")
-		ringStroke.Color = Color3.new(1, 1, 1)
-		ringStroke.Thickness = 3
+		ringStroke.Color = Theme.Colors.Edge
+		ringStroke.Thickness = 4
 		ringStroke.Enabled = shirt.Id == selectedId
 		ringStroke.Parent = ring
 		selectionStrokes[shirt.Id] = ringStroke
@@ -151,7 +151,8 @@ local function buildInventoryWindow()
 	inventoryWindow = Theme.Window(gui, {
 		Name = "InventoryWindow",
 		Title = "คลังเสื้อ",
-		Icon = "👕",
+		Glyph = "Shirt",
+		GlyphColor = Color3.fromRGB(226, 132, 58),
 		Subtitle = "",
 	})
 	local body = inventoryWindow.Body
@@ -182,27 +183,48 @@ local function buildInventoryWindow()
 
 	local filterButtons = {}
 	local function addFilter(order: number, key: string, label: string, color: Color3)
+		-- ชิปครีม: จุดสีตามระดับ + ชื่อ อันที่เลือกเป็นสีของระดับนั้นเต็มชิป
 		local button = Instance.new("TextButton")
 		button.LayoutOrder = order
 		button.AutoButtonColor = false
 		button.AutomaticSize = Enum.AutomaticSize.X
-		button.Size = UDim2.fromOffset(0, 30)
-		button.BackgroundColor3 = Theme.Colors.PanelLighter
-		button.Font = Theme.Fonts.Bold
-		button.TextSize = 14
-		button.TextColor3 = color
-		button.Text = label
+		button.Size = UDim2.fromOffset(0, 32)
+		button.BackgroundColor3 = Theme.Colors.CreamTop
+		button.Text = ""
 		button.Parent = filterBar
-		Theme.Corner(button, 15)
+		Theme.Corner(button, 16)
 		Theme.Padding(button, 0, 12)
-		local stroke = Theme.Stroke(button, color, 1.5, 0.6)
+		local content = Instance.new("UIListLayout")
+		content.FillDirection = Enum.FillDirection.Horizontal
+		content.VerticalAlignment = Enum.VerticalAlignment.Center
+		content.SortOrder = Enum.SortOrder.LayoutOrder
+		content.Padding = UDim.new(0, 6)
+		content.Parent = button
+		if key ~= "All" then
+			local dot = Instance.new("Frame")
+			dot.Size = UDim2.fromOffset(12, 12)
+			dot.BackgroundColor3 = color
+			dot.Parent = button
+			Theme.Corner(dot, 6)
+			Theme.Stroke(dot, Theme.Colors.CreamTop, 1.5)
+		end
+		local text = Theme.Text(button, {
+			LayoutOrder = 2,
+			Size = UDim2.new(0, 0, 1, 0),
+			AutomaticSize = Enum.AutomaticSize.X,
+			TextSize = 14,
+			Text = label,
+		})
+		Theme.Stroke(button, Theme.Colors.Stroke, 1.5)
 		Theme.AttachHover(button)
-		filterButtons[key] = { Button = button, Stroke = stroke }
+		filterButtons[key] = function(active: boolean)
+			button.BackgroundColor3 = if active then color:Lerp(Theme.Colors.Edge, 0.35) else Theme.Colors.CreamTop
+			text.TextColor3 = if active then Color3.new(1, 1, 1) else Theme.Colors.Text
+		end
 		button.Activated:Connect(function()
 			currentFilter = key
-			for k, item in filterButtons do
-				item.Stroke.Transparency = if k == key then 0 else 0.6
-				item.Button.BackgroundColor3 = if k == key then Theme.Colors.Stroke else Theme.Colors.PanelLighter
+			for k, paint in filterButtons do
+				paint(k == key)
 			end
 			renderGrid()
 		end)
@@ -211,16 +233,16 @@ local function buildInventoryWindow()
 	for i, rarity in Rarities.List do
 		addFilter(i, rarity.Name, rarity.Name, rarity.Color)
 	end
-	local odds = Theme.Button(body, "🎲 อัตราสุ่ม", "secondary", UDim2.fromOffset(118, 30))
+	local odds = Theme.Button(body, "", "secondary", UDim2.fromOffset(136, 36))
 	odds.AnchorPoint = Vector2.new(1, 0)
-	odds.Position = UDim2.new(1, 0, 0, 18)
+	odds.Position = UDim2.new(1, -4, 0, 16)
 	odds.TextSize = 15
+	Theme.ButtonIcon(odds, "Dice", "อัตราสุ่ม", 20)
 	odds.Activated:Connect(function()
 		inventoryWindow:Close()
 		dropRateWindow:Open()
 	end)
-	filterButtons.All.Stroke.Transparency = 0
-	filterButtons.All.Button.BackgroundColor3 = Theme.Colors.Stroke
+	filterButtons.All(true)
 
 	local holder = Instance.new("Frame")
 	holder.Position = UDim2.fromOffset(0, 58)
@@ -270,7 +292,8 @@ local function buildDropRateWindow()
 	dropRateWindow = Theme.Window(gui, {
 		Name = "DropRateWindow",
 		Title = "อัตราสุ่มของกระสอบ",
-		Icon = "🎲",
+		Glyph = "Dice",
+		GlyphColor = Color3.fromRGB(122, 94, 190),
 		Subtitle = "โอกาสได้เสื้อแต่ละระดับต่อ 1 ตัว",
 	})
 	local scroll = Theme.Scroll(dropRateWindow.Body)
@@ -299,8 +322,8 @@ local function buildDropRateWindow()
 		AutomaticSize = Enum.AutomaticSize.Y,
 		TextWrapped = true,
 		TextSize = 16,
-		TextColor3 = ShirtRules.GoldColor,
-		Text = ("⭐ ป้ายทอง: เสื้อทุกตัวจากกระสอบทุกแบบมีโอกาส 1 ใน %d (%g%%) ที่จะเป็นป้ายทอง มูลค่า %d เท่าของปกติ"):format(
+		TextColor3 = Theme.Ink(Theme.Colors.Money),
+		Text = ("★ ป้ายทอง: เสื้อทุกตัวจากกระสอบทุกแบบมีโอกาส 1 ใน %d (%g%%) ที่จะเป็นป้ายทอง มูลค่า %d เท่าของปกติ"):format(
 			ShirtRules.GoldOdds,
 			100 / ShirtRules.GoldOdds,
 			ShirtRules.GoldValue
@@ -321,8 +344,8 @@ local function buildDropRateWindow()
 			Size = UDim2.new(0.6, 0, 0, 26),
 			Font = Theme.Fonts.Title,
 			TextSize = 20,
-			TextColor3 = sackType.Color,
-			Text = "🛍️ " .. sackType.DisplayName,
+			TextColor3 = Theme.Ink(sackType.Color),
+			Text = sackType.DisplayName,
 		})
 		Theme.Text(card, {
 			AnchorPoint = Vector2.new(1, 0),
@@ -372,7 +395,7 @@ local function buildDropRateWindow()
 					AutomaticSize = Enum.AutomaticSize.X,
 					Size = UDim2.fromOffset(0, 22),
 					TextSize = 14,
-					TextColor3 = rarity.Color,
+					TextColor3 = Theme.Ink(rarity.Color),
 					Text = rarity.Name .. " " .. ("%g"):format(weight) .. "%",
 				})
 			end
